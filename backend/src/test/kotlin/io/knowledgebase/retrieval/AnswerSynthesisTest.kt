@@ -5,6 +5,7 @@ import io.knowledgebase.ai.ChatRequest
 import io.knowledgebase.ai.ChatResponse
 import io.knowledgebase.ai.ChatResponseFormat
 import io.knowledgebase.ai.ChatRole
+import io.knowledgebase.model.AnswerDetail
 import io.knowledgebase.model.AnswerRequest
 import io.knowledgebase.model.AnswerStatus
 import io.knowledgebase.model.ScoreBreakdown
@@ -13,6 +14,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -39,6 +41,28 @@ class AnswerSynthesisTest {
         assertEquals(1, response.citations.size)
         assertTrue(response.answer.contains("[1]"))
         assertEquals("chunk-gateway", response.citations.single().chunkId)
+    }
+
+    @Test
+    fun `extractive synthesis follows the requested detail level`() = runBlocking {
+        val content = (1..12).joinToString(" ") { index ->
+            "The gateway performs supported processing step $index before it routes the request."
+        }
+        val retrieval = retrieval(scored(evidence("gateway", content), 0.9))
+        val expectedStatements = mapOf(
+            AnswerDetail.BRIEF to 4,
+            AnswerDetail.BALANCED to 7,
+            AnswerDetail.DETAILED to 12,
+        )
+
+        expectedStatements.forEach { (detail, expected) ->
+            val response = ExtractiveAnswerSynthesizer().synthesize(
+                AnswerRequest(question = "What does the gateway do?", detail = detail),
+                retrieval,
+            )
+
+            assertEquals(expected, response.answer.lines().size, detail.name)
+        }
     }
 
     @Test
@@ -93,7 +117,7 @@ class AnswerSynthesisTest {
     }
 
     @Test
-    fun `model synthesis requests brief ASD STE100 answers`() = runBlocking {
+    fun `model synthesis applies selectable detail without limiting analysis`() = runBlocking {
         val retrieval = retrieval(
             scored(evidence("gateway", "The gateway validates signed tokens before routing requests."), 0.9),
         )
@@ -110,24 +134,37 @@ class AnswerSynthesisTest {
             }
         }
 
-        ModelAnswerSynthesizer(capturingModel).synthesize(
-            AnswerRequest("How does the gateway validate requests?"),
-            retrieval,
+        val expectedTokenLimits = mapOf(
+            AnswerDetail.BRIEF to 600,
+            AnswerDetail.BALANCED to 1_200,
+            AnswerDetail.DETAILED to 2_000,
         )
 
-        val request = requireNotNull(capturedRequest)
-        val systemPrompt = request.messages.single { it.role == ChatRole.SYSTEM }.content
-        val userPrompt = request.messages.single { it.role == ChatRole.USER }.content
-        assertEquals(500, request.maximumTokens)
-        assertEquals(ChatResponseFormat.JSON_OBJECT, request.responseFormat)
-        assertTrue(systemPrompt.contains("ASD-STE100 Simplified Technical English"))
-        assertTrue(systemPrompt.contains("Use active voice"))
-        assertTrue(systemPrompt.contains("Limit instruction sentences to 20 words"))
-        assertTrue(systemPrompt.contains("descriptive sentences to 25 words"))
-        assertTrue(userPrompt.contains("three short paragraphs or fewer"))
-        assertTrue(userPrompt.contains("Cite every factual paragraph"))
-        assertTrue(userPrompt.contains("Return only JSON shaped as:"))
-        assertTrue(userPrompt.contains("citationIndices"))
+        expectedTokenLimits.forEach { (detail, expectedTokens) ->
+            capturedRequest = null
+            ModelAnswerSynthesizer(capturingModel).synthesize(
+                AnswerRequest(
+                    question = "How does the gateway validate requests?",
+                    detail = detail,
+                ),
+                retrieval,
+            )
+
+            val request = requireNotNull(capturedRequest)
+            val systemPrompt = request.messages.single { it.role == ChatRole.SYSTEM }.content
+            val userPrompt = request.messages.single { it.role == ChatRole.USER }.content
+            assertEquals(expectedTokens, request.maximumTokens)
+            assertEquals(ChatResponseFormat.JSON_OBJECT, request.responseFormat)
+            assertTrue(systemPrompt.contains("presentation only"))
+            assertTrue(systemPrompt.contains("Analyze the supplied evidence as deeply as needed"))
+            assertFalse(systemPrompt.contains("ASD-STE100"))
+            assertFalse(systemPrompt.contains("20 words"))
+            assertTrue(userPrompt.contains("Requested answer detail: ${detail.name.lowercase()}"))
+            assertFalse(userPrompt.contains("three short paragraphs or fewer"))
+            assertTrue(userPrompt.contains("Cite every factual paragraph"))
+            assertTrue(userPrompt.contains("Return only JSON shaped as:"))
+            assertTrue(userPrompt.contains("citationIndices"))
+        }
     }
 
     @Test

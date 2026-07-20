@@ -3,7 +3,9 @@ import { AskComposer } from "./AskComposer.jsx";
 import { SavedPageList } from "./PagesPage.jsx";
 
 export function HomePage({
+  answerDetail,
   onAsk,
+  onAnswerDetailChange,
   onCreatePage,
   onOpenPage,
   onScopeChange,
@@ -27,8 +29,10 @@ export function HomePage({
             code you are allowed to access.
           </p>
           <AskComposer
+            detail={answerDetail}
             initialQuestion=""
             onAsk={onAsk}
+            onDetailChange={onAnswerDetailChange}
             onScopeChange={onScopeChange}
             scope={scope}
             scopes={scopes}

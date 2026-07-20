@@ -3,9 +3,11 @@ import { AskComposer } from "./AskComposer.jsx";
 import { StatePanel } from "./StatePanel.jsx";
 
 export function AskPage({
+  answerDetail,
   error,
   loading,
   onAsk,
+  onAnswerDetailChange,
   onScopeChange,
   question,
   scope,
@@ -48,8 +50,10 @@ export function AskPage({
       ) : (
         <AskComposer
           autoFocus
+          detail={answerDetail}
           initialQuestion={question}
           onAsk={onAsk}
+          onDetailChange={onAnswerDetailChange}
           onScopeChange={onScopeChange}
           scope={scope}
           scopes={scopes}

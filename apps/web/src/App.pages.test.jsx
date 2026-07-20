@@ -98,7 +98,7 @@ describe("App page creation", () => {
     });
 
     expect(client.createPage).toHaveBeenCalledWith(
-      { question, scope },
+      { question, scope, detail: "balanced" },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(replaceState).toHaveBeenCalledWith({}, "", "/pages/page-private");

@@ -1,5 +1,6 @@
 package io.knowledgebase.api
 
+import io.knowledgebase.model.AnswerDetail
 import io.knowledgebase.security.RequestPrincipal
 import io.knowledgebase.storage.Database
 import io.knowledgebase.storage.DatabaseSettings
@@ -35,6 +36,7 @@ class PostgresPageStoreIntegrationTest {
             val answers = PostgresAnswerStore(database)
             val pages = PostgresPageStore(database)
             answers.save(answer(answerId), owner)
+            assertEquals(AnswerDetail.DETAILED, answers.get(answerId, owner)?.detail)
             val page = SavedPage(
                 id = pageId,
                 answerId = answerId,
@@ -71,6 +73,7 @@ class PostgresPageStoreIntegrationTest {
         followUps = emptyList(),
         createdAt = "2026-07-19T12:00:00Z",
         confidence = 0.8,
+        detail = AnswerDetail.DETAILED,
     )
 
     private fun testDatabaseSettings() = DatabaseSettings(

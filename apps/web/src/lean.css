@@ -1242,6 +1242,89 @@
   font-size: 0.73rem;
 }
 
+.ask-composer-preferences {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.answer-detail-control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.answer-detail-label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.answer-detail-options {
+  display: inline-flex;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.answer-detail-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.answer-detail-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.answer-detail-option span {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 2px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color 140ms var(--ease),
+    background-color 140ms var(--ease);
+}
+
+.answer-detail-option input:checked + span {
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+
+.answer-detail-option input:focus-visible + span {
+  outline: 3px solid color-mix(in oklch, var(--link) 34%, transparent);
+  outline-offset: 1px;
+}
+
+.answer-detail-control:disabled .answer-detail-option {
+  cursor: not-allowed;
+}
+
+.answer-detail-control:disabled .answer-detail-options {
+  opacity: 0.55;
+}
+
 .lean-home-page .document-list-row {
   grid-template-columns: 36px minmax(0, 1fr) minmax(100px, 0.35fr) max-content 18px;
 }
@@ -1353,6 +1436,27 @@
 }
 
 @media (max-width: 760px) {
+  .ask-composer-preferences {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .answer-detail-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .answer-detail-options,
+  .answer-detail-option {
+    flex: 1 1 0;
+  }
+
+  .answer-detail-option span {
+    width: 100%;
+  }
+
   .catalog-data-table th:first-child {
     width: 70%;
   }

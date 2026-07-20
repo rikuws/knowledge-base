@@ -100,9 +100,11 @@ export function PagesPage({ error, onCreatePage, onOpenPage, onRetry, pages, sta
 }
 
 export function CreatePagePage({
+  answerDetail,
   disabled = false,
   error,
   onCreate,
+  onAnswerDetailChange,
   onScopeChange,
   pending,
   scope,
@@ -146,10 +148,12 @@ export function CreatePagePage({
 
       <AskComposer
         autoFocus
+        detail={answerDetail}
         disabled={pending}
         initialQuestion=""
         label="Generate from evidence"
         onAsk={onCreate}
+        onDetailChange={onAnswerDetailChange}
         onScopeChange={onScopeChange}
         pendingLabel="Creating page…"
         placeholder="Describe the durable explanation, guide, or overview you need…"
@@ -182,6 +186,7 @@ export function KnowledgePage({ page, onOpenCitation, onOpenDocument }) {
         <p className="page-origin-question">Created from: {page.question}</p>
         <div className="answer-meta">
           <span>{page.scope.label}</span>
+          <span>{titleCase(page.detail || "balanced")} detail</span>
           <span>{formatKnowledgeDateTime(page.createdAt)}</span>
           <span>
             {page.citations.length} {page.citations.length === 1 ? "citation" : "citations"}

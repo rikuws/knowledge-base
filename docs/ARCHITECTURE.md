@@ -108,6 +108,12 @@ An Ask request follows this sequence:
 9. A sufficiency policy checks relevance before synthesis. Weak accessible evidence produces an explicit `insufficient_evidence` answer with no citations.
 10. The answer, citation snapshot, confidence/warnings, and optional feedback are stored for the requesting principal.
 
+Ask and Page creation accept a bounded `detail` value of `brief`, `balanced`, or
+`detailed`, defaulting to `balanced`. Detail changes only final-answer composition,
+the model output-token allowance, and the number of deterministic fallback
+statements. It does not change retrieval breadth, configured model reasoning
+effort, evidence sufficiency, permission enforcement, or citation validation.
+
 External inference is optional. PostgreSQL mode always uses its dedicated generation-aware embedding provider, which the local stack supplies with the pinned host-native Granite service. `KNOWLEDGE_AI_BASE_URL` and `KNOWLEDGE_AI_API_KEY` affect chat and reranking only; without them, reranking is heuristic and answers are extractive unless the demo-only Copilot CLI synthesis path is enabled. Memory mode retains deterministic feature-hash embeddings so backend/UI development does not require PostgreSQL or Python.
 
 When `KNOWLEDGE_COPILOT_CLI_ENABLED=true`, the backend sends the permission-filtered question and expanded evidence over standard input to the local `copilot` executable. The default invocation runs from a private empty temporary directory, selects `gpt-5.5` with `high` reasoning, and disables CLI tools, custom instructions, built-in MCP, remote export, and auto-update. The executable calls remote GitHub Copilot inference, while the backend retains the normal citation validation and deterministic fallback. This branch overrides answer synthesis only. Granite embeddings remain local, and a separately configured OpenAI-compatible provider may still rerank permission-filtered candidates. One CLI completion may run at a time; overlap fails to deterministic synthesis rather than queuing. The CLI branch is restricted in configuration and request-principal resolution to a loopback, synthetic-`local-user` demonstration and is not a production API integration.
@@ -127,7 +133,7 @@ Page lifecycle.
 
 ## Interfaces
 
-The web API exposes bootstrap data, projects, documents, search, Ask/answer history, owner-scoped Pages, feedback, explicit source read ACLs, connector creation, background source synchronization, and sync-run polling/history. `POST /api/pages` accepts `{question, scope}` and returns `201 Created` with the Page, `GET /api/pages` lists the caller's Pages, and `GET /api/pages/{id}` opens one after citation authorization is revalidated. Health probes are available at `/health/live` and `/health/ready`.
+The web API exposes bootstrap data, projects, documents, search, Ask/answer history, owner-scoped Pages, feedback, explicit source read ACLs, connector creation, background source synchronization, and sync-run polling/history. `POST /api/ask` and `POST /api/pages` accept `{question, scope, detail}`, where `detail` is optional and defaults to `balanced`. Page creation returns `201 Created`, `GET /api/pages` lists the caller's Pages, and `GET /api/pages/{id}` opens one after citation authorization is revalidated. Health probes are available at `/health/live` and `/health/ready`.
 
 Bootstrap includes an opaque `principalContextRevision`: a SHA-256 digest of the complete request-time user/service identity and sorted group/role memberships. The browser uses revision changes to abort in-flight permission-bearing work, clear and remount its workspace state, and refetch through the API. The digest is a cache partition signal, not an authentication token or authorization decision.
 

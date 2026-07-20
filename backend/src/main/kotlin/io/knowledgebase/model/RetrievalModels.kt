@@ -1,6 +1,7 @@
 package io.knowledgebase.model
 
 import java.time.Instant
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -146,11 +147,24 @@ data class SearchResponse(
 }
 
 @Serializable
+enum class AnswerDetail {
+    @SerialName("brief")
+    BRIEF,
+
+    @SerialName("balanced")
+    BALANCED,
+
+    @SerialName("detailed")
+    DETAILED,
+}
+
+@Serializable
 data class AnswerRequest(
     val question: String,
     val filters: SearchFilters = SearchFilters(),
     val maximumCitations: Int = 8,
     val includeSearchHits: Boolean = true,
+    val detail: AnswerDetail = AnswerDetail.BALANCED,
 ) {
     init {
         require(question.isNotBlank()) { "Answer question must not be blank" }

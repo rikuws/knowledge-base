@@ -1,5 +1,6 @@
 package io.knowledgebase.api
 
+import io.knowledgebase.model.AnswerDetail
 import io.knowledgebase.security.RequestPrincipal
 import io.knowledgebase.storage.Database
 import io.knowledgebase.storage.transaction
@@ -79,6 +80,7 @@ class PostgresAnswerStore(
                             mapOf(
                                 "confidence" to answer.confidence.toString(),
                                 "warnings" to answer.warnings.joinToString("\n"),
+                                "detail" to answer.detail.name.lowercase(),
                             ),
                         ),
                     )
@@ -188,6 +190,11 @@ class PostgresAnswerStore(
                         createdAt = rows.getTimestamp("created_at").toInstant().toString(),
                         confidence = trace["confidence"]?.toDoubleOrNull() ?: 0.0,
                         warnings = trace["warnings"]?.split('\n')?.filter(String::isNotBlank).orEmpty(),
+                        detail = trace["detail"]
+                            ?.let { stored ->
+                                AnswerDetail.entries.firstOrNull { it.name.equals(stored, ignoreCase = true) }
+                            }
+                            ?: AnswerDetail.BALANCED,
                     )
                 }
             }

@@ -1,5 +1,6 @@
 import { WarningCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_ANSWER_DETAIL, normalizeAnswerDetail } from "./answer-detail.js";
 import { knowledgeApi } from "./api-client.js";
 import { normalizeBootstrap } from "./contracts.js";
 import {
@@ -160,6 +161,7 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
     error: "",
   });
   const [scope, setScope] = useState({ type: "workspace", label: "All knowledge" });
+  const [answerDetail, setAnswerDetail] = useState(DEFAULT_ANSWER_DETAIL);
   const [pendingAsk, setPendingAsk] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -220,6 +222,7 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
     setPageCreateState({ status: "idle", error: "" });
     setRouteState({ key: "", status: "idle", data: null, error: "" });
     setScope({ type: "workspace", label: "All knowledge" });
+    setAnswerDetail(DEFAULT_ANSWER_DETAIL);
     setPendingAsk(null);
     setSearchOpen(false);
     setSearchQuery("");
@@ -789,10 +792,12 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
   );
 
   const askQuestion = useCallback(
-    (question, nextScope = scope) => {
+    (question, nextScope = scope, nextDetail = answerDetail) => {
       const normalizedQuestion = question?.trim();
       if (!normalizedQuestion) return;
+      const normalizedDetail = normalizeAnswerDetail(nextDetail);
       setScope(nextScope);
+      setAnswerDetail(normalizedDetail);
       setSearchOpen(false);
       setSearchQuery("");
       askSequence.current += 1;
@@ -800,26 +805,33 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
         id: askSequence.current,
         question: normalizedQuestion,
         scope: nextScope,
+        detail: normalizedDetail,
       });
       navigate(buildAskPath());
     },
-    [navigate, scope],
+    [answerDetail, navigate, scope],
   );
 
-  const createPage = useCallback(async (question, nextScope = scope) => {
+  const createPage = useCallback(async (
+    question,
+    nextScope = scope,
+    nextDetail = answerDetail,
+  ) => {
     const normalizedQuestion = question?.trim();
     if (!normalizedQuestion || pageCreateState.status === "loading") return;
+    const normalizedDetail = normalizeAnswerDetail(nextDetail);
 
     pageCreateController.current?.abort();
     const controller = new AbortController();
     const startingPrincipalRevision = principalRevisionRef.current;
     pageCreateController.current = controller;
     setScope(nextScope);
+    setAnswerDetail(normalizedDetail);
     setPageCreateState({ status: "loading", error: "" });
 
     try {
       const page = await client.createPage(
-        { question: normalizedQuestion, scope: nextScope },
+        { question: normalizedQuestion, scope: nextScope, detail: normalizedDetail },
         { signal: controller.signal },
       );
       if (
@@ -848,7 +860,7 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
         pageCreateController.current = null;
       }
     }
-  }, [client, navigate, pageCreateState.status, scope]);
+  }, [answerDetail, client, navigate, pageCreateState.status, scope]);
 
   useEffect(() => {
     if (route.name === "page-new") return;
@@ -906,6 +918,7 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
           });
           if (controller.signal.aborted) return;
           setScope(answer.scope);
+          setAnswerDetail(answer.detail);
           setRouteState({ key: route.key, status: "ready", data: answer, error: "" });
         } catch (error) {
           if (error?.name !== "AbortError") {
@@ -923,6 +936,7 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
           });
           if (controller.signal.aborted) return;
           setScope(page.scope);
+          setAnswerDetail(page.detail);
           setRouteState({ key: route.key, status: "ready", data: page, error: "" });
         } catch (error) {
           if (error?.name !== "AbortError") {
@@ -948,12 +962,13 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
     const request = pendingAsk;
     const controller = new AbortController();
     setScope(request.scope);
+    setAnswerDetail(request.detail);
     setRouteState({ key: route.key, status: "loading", data: null, error: "" });
 
     async function prepareAnswer() {
       try {
         const answer = await client.ask(
-          { question: request.question, scope: request.scope },
+          { question: request.question, scope: request.scope, detail: request.detail },
           { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
@@ -1222,7 +1237,9 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
   if (route.name === "home") {
     content = (
       <HomePage
+        answerDetail={answerDetail}
         onAsk={askQuestion}
+        onAnswerDetailChange={setAnswerDetail}
         onCreatePage={() => navigate("/pages/new")}
         onOpenPage={(id) => navigate(pagePath(id))}
         onRetryPages={() => void loadPages()}
@@ -1250,9 +1267,11 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
   } else if (route.name === "page-new") {
     content = (
       <CreatePagePage
+        answerDetail={answerDetail}
         disabled={runtimeMode === "local-fallback"}
         error={pageCreateState.error}
         onCreate={createPage}
+        onAnswerDetailChange={setAnswerDetail}
         onScopeChange={setScope}
         pending={pageCreateState.status === "loading"}
         scope={scope}
@@ -1307,9 +1326,11 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
   } else if (route.name === "ask") {
     content = (
       <AskPage
+        answerDetail={pendingAsk?.detail || answerDetail}
         error={routeDataCurrent.status === "error" ? routeDataCurrent.error : ""}
         loading={Boolean(pendingAsk) && routeDataCurrent.status !== "error"}
         onAsk={askQuestion}
+        onAnswerDetailChange={setAnswerDetail}
         onScopeChange={setScope}
         question={pendingAsk?.question || ""}
         scope={pendingAsk?.scope || scope}
@@ -1355,8 +1376,10 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
         />
       ) : (
         <DocumentPage
+          answerDetail={answerDetail}
           document={document}
           onAsk={askQuestion}
+          onAnswerDetailChange={setAnswerDetail}
           onBack={() =>
             navigate(document.kind === "code" ? "/browse/code" : "/browse")
           }
@@ -1387,7 +1410,9 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
     } else {
       content = (
         <ProjectPage
+          answerDetail={answerDetail}
           onAsk={askQuestion}
+          onAnswerDetailChange={setAnswerDetail}
           onBack={() => navigate("/projects")}
           onOpenDocument={selectDocument}
           onScopeChange={setScope}
@@ -1428,8 +1453,10 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
       ) : (
         <AnswerPage
           answer={answer}
+          answerDetail={answerDetail}
           key={answer.id}
           onAsk={askQuestion}
+          onAnswerDetailChange={setAnswerDetail}
           onFeedback={(rating) => client.sendFeedback(answer.id, { rating })}
           onOpenCitation={(citation) => {
             if (citation.documentId) {

@@ -29,8 +29,10 @@ describe("Kotlin API contracts", () => {
       citations: [],
       createdAt: "2026-07-18T12:00:00Z",
       followUps: ["How do I verify recovery?"],
+      detail: "detailed",
       id: "answer-recovery",
       insufficientEvidence: false,
+      detail: "detailed",
       question: "How do I recover?",
       scope: { type: "workspace", label: "All knowledge" },
     });
@@ -62,6 +64,7 @@ describe("Kotlin API contracts", () => {
       bodyMarkdown: "Follow the runbook. [1]",
       citations: [{ id: "citation-1", title: "Runbook" }],
       confidence: 0.82,
+      detail: "brief",
       warnings: ["citation_access_rechecked"],
     });
 
@@ -73,6 +76,7 @@ describe("Kotlin API contracts", () => {
       bodyMarkdown: "Follow the runbook. [1]",
       confidence: 0.82,
       insufficientEvidence: false,
+      detail: "brief",
     });
     expect(page.citations[0].number).toBe(1);
   });

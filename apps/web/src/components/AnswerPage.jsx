@@ -325,7 +325,9 @@ export function CitationCard({ citation, onOpenCitation, onOpenDocument }) {
 
 export function AnswerPage({
   answer,
+  answerDetail,
   onAsk,
+  onAnswerDetailChange,
   onFeedback,
   onOpenCitation,
   onOpenDocument,
@@ -361,6 +363,7 @@ export function AnswerPage({
         <h1>{answer.question}</h1>
         <div className="answer-meta">
           <span>{answer.scope.label}</span>
+          <span>{titleCase(answer.detail || "balanced")} detail</span>
           <span>{formatKnowledgeDateTime(answer.createdAt)}</span>
           <span>
             {answer.citations.length} {answer.citations.length === 1 ? "citation" : "citations"}
@@ -478,8 +481,10 @@ export function AnswerPage({
 
           <AskComposer
             compact
+            detail={answerDetail}
             initialQuestion=""
             onAsk={onAsk}
+            onDetailChange={onAnswerDetailChange}
             onScopeChange={onScopeChange}
             scope={scope}
             scopes={scopes}

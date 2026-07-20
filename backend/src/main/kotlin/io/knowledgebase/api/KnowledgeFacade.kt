@@ -167,7 +167,7 @@ class KnowledgeFacade(
 
     suspend fun createPage(request: CreatePageRequest, principal: RequestPrincipal): PageView {
         val answer = generateAnswer(
-            AskApiRequest(question = request.question, scope = request.scope),
+            AskApiRequest(question = request.question, scope = request.scope, detail = request.detail),
             principal,
         )
         if (answer.insufficientEvidence || answer.citations.isEmpty()) {
@@ -208,6 +208,7 @@ class KnowledgeFacade(
                 filters = filters,
                 maximumCitations = 8,
                 includeSearchHits = false,
+                detail = request.detail,
             ),
             principal,
         )
@@ -259,6 +260,7 @@ class KnowledgeFacade(
             } else {
                 response.warnings
             },
+            detail = request.detail,
         )
         return answer
     }
@@ -391,6 +393,7 @@ class KnowledgeFacade(
         confidence = answer.confidence,
         warnings = answer.warnings,
         insufficientEvidence = answer.insufficientEvidence,
+        detail = answer.detail,
     )
 
     private fun AnswerView.redactedForChangedAccess(): AnswerView = copy(

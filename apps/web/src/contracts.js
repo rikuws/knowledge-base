@@ -5,6 +5,8 @@
  * legacy payload wrappers, snake_case fields, or former platform aliases.
  */
 
+import { normalizeAnswerDetail } from "./answer-detail.js";
+
 /**
  * @typedef {"authoritative" | "observed" | "needs-review" | "unknown"} Authority
  */
@@ -56,6 +58,7 @@
  * @property {readonly KnowledgeCitation[]} citations
  * @property {readonly string[]} followUps
  * @property {string} createdAt
+ * @property {"brief" | "balanced" | "detailed"} detail
  */
 
 /**
@@ -77,6 +80,7 @@
  * @property {readonly KnowledgeCitation[]} citations
  * @property {number} confidence
  * @property {readonly string[]} warnings
+ * @property {"brief" | "balanced" | "detailed"} detail
  */
 
 /**
@@ -316,6 +320,7 @@ export function normalizeAnswer(value) {
     createdAt: string(candidate.createdAt, new Date().toISOString()),
     confidence: number(candidate.confidence),
     warnings: strings(candidate.warnings),
+    detail: normalizeAnswerDetail(candidate.detail),
   };
 }
 
@@ -346,6 +351,7 @@ export function normalizePage(value) {
     citations,
     confidence: number(candidate.confidence),
     warnings: strings(candidate.warnings),
+    detail: normalizeAnswerDetail(candidate.detail),
   };
 }
 

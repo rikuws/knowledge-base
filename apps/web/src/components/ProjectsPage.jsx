@@ -82,7 +82,9 @@ export function ProjectsPage({ onAsk, onOpenProject, projects }) {
 }
 
 export function ProjectPage({
+  answerDetail,
   onAsk,
+  onAnswerDetailChange,
   onBack,
   onOpenDocument,
   onScopeChange,
@@ -124,8 +126,10 @@ export function ProjectPage({
       </dl>
 
       <AskComposer
+        detail={answerDetail}
         initialQuestion=""
         onAsk={onAsk}
+        onDetailChange={onAnswerDetailChange}
         onScopeChange={onScopeChange}
         scope={scope}
         scopes={scopes}

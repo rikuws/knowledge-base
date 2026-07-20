@@ -66,6 +66,7 @@ describe("App ask privacy", () => {
     await act(async () => root.render(<App client={client} initialBootstrap={bootstrap()} />));
     const textarea = container.querySelector('textarea[aria-label="Question"]');
     const form = textarea.closest("form");
+    const detailed = container.querySelector('input[name$="-answer-detail"][value="detailed"]');
 
     await act(async () => {
       const setValue = Object.getOwnPropertyDescriptor(
@@ -74,6 +75,7 @@ describe("App ask privacy", () => {
       ).set;
       setValue.call(textarea, question);
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      detailed.click();
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await new Promise((resolve) => setTimeout(resolve, 0));
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -83,6 +85,7 @@ describe("App ask privacy", () => {
       {
         question,
         scope: { type: "workspace", label: "All knowledge" },
+        detail: "detailed",
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );

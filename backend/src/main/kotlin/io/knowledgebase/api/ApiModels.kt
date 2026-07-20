@@ -4,6 +4,7 @@ import io.knowledgebase.connectors.SecretReference
 import io.knowledgebase.connectors.requireSecureConnectorUrl
 import io.knowledgebase.ingestion.CocoIndexDefaults
 import io.knowledgebase.ingestion.requireCocoIndexGlobs
+import io.knowledgebase.model.AnswerDetail
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -132,12 +133,14 @@ data class KnowledgeScopeView(
 data class AskApiRequest(
     val question: String,
     val scope: KnowledgeScopeView = KnowledgeScopeView(),
+    val detail: AnswerDetail = AnswerDetail.BALANCED,
 )
 
 @Serializable
 data class CreatePageRequest(
     val question: String,
     val scope: KnowledgeScopeView = KnowledgeScopeView(),
+    val detail: AnswerDetail = AnswerDetail.BALANCED,
 )
 
 @Serializable
@@ -166,6 +169,7 @@ data class AnswerView(
     val createdAt: String,
     val confidence: Double,
     val warnings: List<String> = emptyList(),
+    val detail: AnswerDetail = AnswerDetail.BALANCED,
 )
 
 @Serializable
@@ -189,6 +193,7 @@ data class PageView(
     val confidence: Double,
     val warnings: List<String> = emptyList(),
     val insufficientEvidence: Boolean = false,
+    val detail: AnswerDetail = AnswerDetail.BALANCED,
 )
 
 @Serializable

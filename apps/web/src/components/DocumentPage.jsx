@@ -14,8 +14,10 @@ import { KnowledgeStateBadge } from "./KnowledgeStateBadge.jsx";
 import { Markdown } from "./Markdown.jsx";
 
 export function DocumentPage({
+  answerDetail,
   document,
   onAsk,
+  onAnswerDetailChange,
   onBack,
   onOpenDocument,
   onOpenSourceLocator,
@@ -85,8 +87,10 @@ export function DocumentPage({
         <article className="document-main">
           <AskComposer
             compact
+            detail={answerDetail}
             initialQuestion=""
             onAsk={onAsk}
+            onDetailChange={onAnswerDetailChange}
             onScopeChange={onScopeChange}
             scope={scope}
             scopes={scopes}

@@ -6,6 +6,7 @@ import io.knowledgebase.config.AiSettings
 import io.knowledgebase.config.AppSettings
 import io.knowledgebase.config.StorageMode
 import io.knowledgebase.installKnowledgeApplication
+import io.knowledgebase.model.AnswerDetail
 import io.knowledgebase.model.DocumentKind
 import io.knowledgebase.model.KnowledgeChunk
 import io.knowledgebase.model.KnowledgeDocument
@@ -48,6 +49,7 @@ class PagesTest {
             CreatePageRequest(
                 question = "Which beacon does the launch protocol use?",
                 scope = KnowledgeScopeView("document", fixture.document.id, fixture.document.title),
+                detail = AnswerDetail.DETAILED,
             ),
             principal,
         )
@@ -56,6 +58,7 @@ class PagesTest {
         assertFalse(created.insufficientEvidence)
         assertTrue(created.citations.isNotEmpty())
         assertTrue(created.bodyMarkdown.contains("blue beacon", ignoreCase = true))
+        assertEquals(AnswerDetail.DETAILED, created.detail)
         assertEquals(documentsBefore, runtime.repository.countDocuments(DocumentQuery(), principal))
 
         val listed = facade.listPages(principal)
@@ -145,11 +148,12 @@ class PagesTest {
                     setBody(
                         """{
                             "question":"Which beacon does the launch protocol use?",
-                            "scope":{
-                                "type":"document",
-                                "id":"${fixture.document.id}",
-                                "label":"${fixture.document.title}"
-                            }
+                    "scope":{
+                        "type":"document",
+                        "id":"${fixture.document.id}",
+                        "label":"${fixture.document.title}"
+                    },
+                    "detail":"detailed"
                         }""".trimIndent(),
                     )
                 }
@@ -158,6 +162,7 @@ class PagesTest {
                 val pageId = created.getValue("id").jsonPrimitive.content
                 assertEquals("Which beacon does the launch protocol use", created.getValue("title").jsonPrimitive.content)
                 assertFalse(created.getValue("insufficientEvidence").jsonPrimitive.content.toBoolean())
+                assertEquals("detailed", created.getValue("detail").jsonPrimitive.content)
 
                 assertEquals(
                     HttpStatusCode.OK,

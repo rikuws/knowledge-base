@@ -87,7 +87,7 @@ export class LocalKnowledgeClient {
     );
   }
 
-  async ask({ question, scope }) {
+  async ask({ question, scope, detail }) {
     const answer = normalizeAnswer({
       id: answerId(question, scope),
       question,
@@ -100,6 +100,7 @@ export class LocalKnowledgeClient {
       ].join("\n"),
       insufficientEvidence: true,
       scope,
+      detail,
       citations: [],
       followUps: [],
       createdAt: new Date().toISOString(),

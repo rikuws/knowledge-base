@@ -102,6 +102,7 @@ describe("generated pages", () => {
     expect(onCreate).toHaveBeenCalledWith(
       "Create a reusable recovery guide",
       workspaceScope,
+      "balanced",
     );
   });
 

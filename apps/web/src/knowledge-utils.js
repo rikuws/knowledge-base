@@ -183,6 +183,7 @@ export function serializeAnswerMarkdown(answer) {
     "---",
     `id: ${answer.id}`,
     `scope: ${answer.scope.type}${answer.scope.id ? `:${answer.scope.id}` : ""}`,
+    `detail: ${answer.detail}`,
     `insufficient_evidence: ${answer.insufficientEvidence}`,
     `created_at: ${answer.createdAt}`,
     "---",

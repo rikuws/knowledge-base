@@ -85,6 +85,7 @@ class ApplicationTest {
             """{"question":"Where?","scope":{"type":"workspace","id":"unexpected"}}""",
             """{"question":"Where?","scope":{"type":"project"}}""",
             """{"question":"Where?","scope":{"type":"source","id":""}}""",
+            """{"question":"Where?","detail":"verbose"}""",
         ).forEach { payload ->
             val response = client.post("/api/ask") {
                 header(HttpHeaders.ContentType, ContentType.Application.Json)
@@ -139,15 +140,21 @@ class ApplicationTest {
         val asked = client.post("/api/ask") {
             header(HttpHeaders.ContentType, ContentType.Application.Json)
             setBody(
-                """{"question":"How do we deploy?","scope":{"type":"workspace","label":"All knowledge"}}""",
+                """{"question":"How do we deploy?","scope":{"type":"workspace","label":"All knowledge"},"detail":"detailed"}""",
             )
         }
         assertEquals(HttpStatusCode.OK, asked.status)
         val answer = Json.parseToJsonElement(asked.bodyAsText()).jsonObject
         assertTrue(answer.getValue("insufficientEvidence").jsonPrimitive.content.toBoolean())
+        assertEquals("detailed", answer.getValue("detail").jsonPrimitive.content)
         val answerId = answer.getValue("id").jsonPrimitive.content
 
-        assertEquals(HttpStatusCode.OK, client.get("/api/answers/$answerId").status)
+        val persisted = client.get("/api/answers/$answerId")
+        assertEquals(HttpStatusCode.OK, persisted.status)
+        assertEquals(
+            "detailed",
+            Json.parseToJsonElement(persisted.bodyAsText()).jsonObject.getValue("detail").jsonPrimitive.content,
+        )
         val feedback = client.post("/api/answers/$answerId/feedback") {
             header(HttpHeaders.ContentType, ContentType.Application.Json)
             setBody("""{"rating":"helpful"}""")
