@@ -1,6 +1,7 @@
 package io.knowledgebase.ingestion
 
 import io.knowledgebase.ai.HashEmbeddingModel
+import io.knowledgebase.chunking.ChunkingOptions
 import io.knowledgebase.chunking.ContextualDocumentChunker
 import io.knowledgebase.connectors.ConnectorBatch
 import io.knowledgebase.connectors.ConnectorCheckpoint
@@ -9,6 +10,11 @@ import io.knowledgebase.connectors.DocumentTombstone
 import io.knowledgebase.connectors.NormalizedDocument
 import io.knowledgebase.connectors.NormalizedDocumentKind
 import io.knowledgebase.connectors.SourceDescriptor
+import io.knowledgebase.connectors.toKnowledgeDocument
+import io.knowledgebase.model.SEMANTIC_INDEXABLE_METADATA_KEY
+import io.knowledgebase.model.SearchFilters
+import io.knowledgebase.model.isSemanticIndexable
+import io.knowledgebase.model.isSourceBackedEvidence
 import io.knowledgebase.security.AccessPolicy
 import io.knowledgebase.security.RequestPrincipal
 import io.knowledgebase.security.systemMaintenancePrincipal
@@ -18,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 class KnowledgeIngestionSinkSecurityTest {
@@ -127,6 +134,60 @@ class KnowledgeIngestionSinkSecurityTest {
         assertEquals("knowledge-hash-document-v1", chunk.metadata["embeddingInputContract"])
     }
 
+    @Test
+    fun `sink embeds normalized content while retaining raw content as lexical only`() = runBlocking {
+        val repository = InMemoryKnowledgeRepository()
+        val embeddingModel = HashEmbeddingModel()
+        val sink = KnowledgeIngestionSink(
+            repository = repository,
+            chunker = ContextualDocumentChunker(),
+            embeddingModel = embeddingModel,
+            defaultSourcePolicy = { AccessPolicy.public() },
+        )
+        val source = source("source-dual-content", "Dual content")
+        val normalized = document(
+            sourceId = source.id,
+            externalId = "thread.md",
+            content = "verbatimneedle U123 said the launch might move after lunch.",
+            semanticContent = "Decision: launch stays on Friday after the signed readiness review.",
+        )
+
+        sink.commit(batch(source, listOf(normalized)))
+
+        val chunks = repository.neighbors(normalized.id, ordinal = 0, radius = 5, principal = maintenance)
+            .map { it.chunk }
+        val rawChunk = chunks.single()
+        assertTrue(rawChunk.isSourceBackedEvidence())
+        assertNull(rawChunk.embedding)
+        assertEquals("false", rawChunk.metadata[SEMANTIC_INDEXABLE_METADATA_KEY])
+        assertNull(rawChunk.metadata["embeddingGeneration"])
+        assertEquals(
+            listOf(rawChunk.id),
+            repository.lexicalEvidence("verbatimneedle", SearchFilters(), 10, maintenance)
+                .map { it.evidence.chunk.id },
+        )
+        assertTrue(
+            repository.lexicalEvidence("signed readiness review", SearchFilters(), 10, maintenance).isEmpty(),
+        )
+        val semanticEvidence = repository.semanticEvidence(
+            queryEmbedding = embeddingModel.embedQuery("launch readiness").values,
+            filters = SearchFilters(),
+            limit = 10,
+            principal = maintenance,
+            generation = embeddingModel.generation,
+        )
+        assertEquals(listOf(rawChunk.id), semanticEvidence.map { it.evidence.chunk.id })
+        assertEquals(normalized.content, semanticEvidence.single().evidence.chunk.content)
+
+        val storedSource = requireNotNull(repository.getSource(source.id, maintenance))
+        val projection = ContextualDocumentChunker()
+            .chunk(normalized.toKnowledgeDocument(storedSource), ChunkingOptions())
+            .single { !it.isSourceBackedEvidence() }
+        assertTrue(
+            repository.evidenceByChunkIds(listOf(projection.id), SearchFilters(), maintenance).isEmpty(),
+        )
+    }
+
     private fun sink(repository: InMemoryKnowledgeRepository) = KnowledgeIngestionSink(
         repository = repository,
         chunker = ContextualDocumentChunker(),
@@ -140,12 +201,18 @@ class KnowledgeIngestionSinkSecurityTest {
         displayName = name,
     )
 
-    private fun document(sourceId: String, externalId: String, content: String) = NormalizedDocument(
+    private fun document(
+        sourceId: String,
+        externalId: String,
+        content: String,
+        semanticContent: String? = null,
+    ) = NormalizedDocument(
         id = documentId(sourceId, externalId),
         sourceId = sourceId,
         externalId = externalId,
         title = externalId,
         content = content,
+        semanticContent = semanticContent,
         kind = NormalizedDocumentKind.MARKDOWN,
         contentHash = ConnectorDigests.sha256(content),
     )

@@ -4,12 +4,16 @@ import io.knowledgebase.model.KnowledgeChunk
 import io.knowledgebase.model.KnowledgeDocument
 import io.knowledgebase.model.KnowledgeProject
 import io.knowledgebase.model.KnowledgeSource
+import io.knowledgebase.model.SOURCE_RANGE_DERIVED
+import io.knowledgebase.model.SOURCE_RANGE_METADATA_KEY
+import io.knowledgebase.model.SEMANTIC_INDEXABLE_METADATA_KEY
 import io.knowledgebase.model.SearchFilters
 import io.knowledgebase.model.SourceType
 import io.knowledgebase.security.RequestPrincipal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
@@ -71,6 +75,85 @@ class BoundedRetrievalContractTest {
         }
         assertFailsWith<IllegalArgumentException> {
             repository.evidenceByChunkIds(List(1_001) { "chunk-$it" }, SearchFilters(), principal)
+        }
+    }
+
+    @Test
+    fun `lexical-only chunks do not require or participate in embeddings`() = runBlocking {
+        val repository = InMemoryKnowledgeRepository()
+        repository.upsertSource(KnowledgeSource("source", "Source", SourceType.REPOSITORY))
+        val document = document(
+            id = "raw-thread",
+            language = "text",
+            content = "verbatimneedle U123 posted this transcript line",
+            tags = emptySet(),
+        ).copy(projectIds = emptySet())
+        val chunk = KnowledgeChunk(
+            id = "raw-thread-chunk",
+            documentId = document.id,
+            sourceId = document.sourceId,
+            ordinal = 0,
+            content = document.content,
+            contextualText = document.content,
+            charStart = 0,
+            charEnd = document.content.length,
+            tokenCount = 6,
+            metadata = mapOf(SEMANTIC_INDEXABLE_METADATA_KEY to "false"),
+            embedding = listOf(1.0f, 0.0f),
+        )
+
+        repository.upsertDocuments(
+            documents = listOf(document),
+            chunks = listOf(chunk),
+            proseEmbeddingGeneration = "demo-generation",
+        )
+
+        assertEquals(
+            listOf(chunk.id),
+            repository.lexicalEvidence("verbatimneedle", SearchFilters(), 10, RequestPrincipal.Anonymous)
+                .map { it.evidence.chunk.id },
+        )
+        assertTrue(
+            repository.semanticEvidence(
+                queryEmbedding = listOf(1.0f, 0.0f),
+                filters = SearchFilters(),
+                limit = 10,
+                principal = RequestPrincipal.Anonymous,
+                generation = "demo-generation",
+            ).isEmpty(),
+        )
+        assertNull(
+            repository.evidenceByChunkIds(listOf(chunk.id), SearchFilters(), RequestPrincipal.Anonymous)
+                .single().chunk.embedding,
+        )
+    }
+
+    @Test
+    fun `derived projections without a same-document source anchor are rejected`() = runBlocking {
+        val repository = InMemoryKnowledgeRepository()
+        repository.upsertSource(KnowledgeSource("source", "Source", SourceType.REPOSITORY))
+        val document = document(
+            id = "thread",
+            language = "text",
+            content = "Raw source transcript",
+            tags = emptySet(),
+        ).copy(projectIds = emptySet())
+        val projection = KnowledgeChunk(
+            id = "derived-projection",
+            documentId = document.id,
+            sourceId = document.sourceId,
+            ordinal = 0,
+            content = "Model-created summary",
+            contextualText = "Model-created summary",
+            charStart = 0,
+            charEnd = 0,
+            tokenCount = 3,
+            metadata = mapOf(SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_DERIVED),
+            embedding = listOf(1.0f, 0.0f),
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            repository.upsertDocuments(listOf(document), listOf(projection))
         }
     }
 

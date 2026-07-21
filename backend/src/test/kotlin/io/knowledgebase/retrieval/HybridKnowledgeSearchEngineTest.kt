@@ -1,6 +1,9 @@
 package io.knowledgebase.retrieval
 
 import io.knowledgebase.model.SearchRequest
+import io.knowledgebase.model.EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY
+import io.knowledgebase.model.SOURCE_RANGE_DERIVED
+import io.knowledgebase.model.SOURCE_RANGE_METADATA_KEY
 import io.knowledgebase.security.AccessPolicy
 import io.knowledgebase.security.RequestPrincipal
 import java.time.Instant
@@ -54,10 +57,19 @@ class HybridKnowledgeSearchEngineTest {
             charEnd = public.chunk.charEnd + 1 + neighborContent.length,
             tokenCount = 9,
         )
+        val derivedNeighbor = neighbor.copy(
+            id = "chunk-model-only-neighbor",
+            content = "MODEL_ONLY_DISTILLATION",
+            contextualText = "MODEL_ONLY_DISTILLATION",
+            metadata = mapOf(
+                SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_DERIVED,
+                EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY to public.chunk.id,
+            ),
+        )
         val engine = HybridKnowledgeSearchEngine(
             channels = listOf(lexical, semantic, broken),
             contextExpander = NeighborContextExpander(
-                NeighborChunkProvider { _, _, _, _ -> listOf(public.chunk, neighbor) },
+                NeighborChunkProvider { _, _, _, _ -> listOf(public.chunk, derivedNeighbor, neighbor) },
             ),
             clock = { Instant.parse("2026-07-18T12:00:00Z") },
         )
@@ -70,9 +82,44 @@ class HybridKnowledgeSearchEngineTest {
         assertEquals(listOf("chunk-gateway"), result.response.hits.map { it.chunkId })
         assertEquals(listOf("chunk-gateway-neighbor"), result.response.hits.single().neighboringChunkIds)
         assertTrue(result.response.hits.single().contextualText.contains("forwards authenticated traffic"))
+        assertFalse(result.response.hits.single().contextualText.contains("MODEL_ONLY_DISTILLATION"))
+        assertTrue(result.response.hits.single().scores.lexical > 0.0)
+        assertTrue(result.response.hits.single().scores.semantic > 0.0)
         assertFalse(result.response.hits.any { it.chunkId == "chunk-restricted" })
         assertTrue(result.response.warnings.single().contains("code-semantic"))
         assertFalse(result.response.warnings.single().contains("connection details"))
+    }
+
+    @Test
+    fun `search drops a derived projection returned by a retrieval channel`() = runBlocking {
+        val raw = evidence("raw", "The source transcript says Zephyr ships Friday.")
+        val projection = evidence("projection", "MODEL_ONLY_DISTILLATION").let { record ->
+            record.copy(
+                chunk = record.chunk.copy(
+                    metadata = mapOf(
+                        SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_DERIVED,
+                        EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY to raw.chunk.id,
+                    ),
+                ),
+            )
+        }
+        val engine = HybridKnowledgeSearchEngine(
+            channels = listOf(
+                channel(
+                    "semantic",
+                    RetrievalChannelKind.SEMANTIC,
+                    listOf(RankedEvidence(projection, 1.0), RankedEvidence(raw, 0.8)),
+                ),
+            ),
+        )
+
+        val result = engine.search(
+            SearchRequest(query = "When does Zephyr ship?", limit = 5, candidateLimit = 20),
+            RequestPrincipal.Anonymous,
+        )
+
+        assertEquals(listOf(raw.chunk.id), result.response.hits.map { it.chunkId })
+        assertFalse(result.response.hits.single().contextualText.contains("MODEL_ONLY_DISTILLATION"))
     }
 
     @Test

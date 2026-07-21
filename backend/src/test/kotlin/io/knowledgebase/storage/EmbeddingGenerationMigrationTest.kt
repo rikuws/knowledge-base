@@ -21,6 +21,8 @@ class EmbeddingGenerationMigrationTest {
             database.migrate()
             database.dataSource.connection.use { connection ->
                 assertEquals("halfvec(3072)", columnType(connection, "chunks", "embedding"))
+                assertEquals("boolean", columnType(connection, "chunks", "semantic_indexable"))
+                assertTrue(isStoredGenerated(connection, "chunks", "semantic_indexable"))
                 assertEquals("vector(384)", columnType(connection, "code_chunks", "embedding"))
                 assertEquals("vector(768)", columnType(connection, "prose_chunk_embeddings", "embedding"))
                 assertEquals("vector(384)", columnType(connection, "code_chunk_embeddings", "embedding"))
@@ -90,6 +92,17 @@ class EmbeddingGenerationMigrationTest {
 
                 assertTrue(isPartitionedByGeneration(connection, "prose_chunk_embeddings"))
                 assertTrue(isPartitionedByGeneration(connection, "code_chunk_embeddings"))
+                listOf(
+                    "require_active_prose_chunk_embedding()",
+                    "prevent_active_prose_embedding_removal()",
+                    "embedding_generation_eligible_chunks(text)",
+                    "embedding_generation_missing_chunks(text)",
+                ).forEach { signature ->
+                    assertTrue(
+                        "semantic_indexable" in functionDefinition(connection, signature),
+                        "$signature must exclude lexical-only chunks",
+                    )
+                }
                 assertHnswIndexIsGenerationLocal(connection, "prose_chunk_embeddings_granite_r2_v1")
                 assertHnswIndexIsGenerationLocal(connection, "code_chunk_embeddings_granite_r2_v1")
                 assertEquals(
@@ -146,6 +159,33 @@ class EmbeddingGenerationMigrationTest {
         ).use { statement ->
             statement.setString(1, table)
             statement.setString(2, column)
+            statement.executeQuery().use { rows ->
+                assertTrue(rows.next())
+                rows.getString(1)
+            }
+        }
+
+    private fun isStoredGenerated(connection: Connection, table: String, column: String): Boolean =
+        connection.prepareStatement(
+            """
+            SELECT attribute.attgenerated = 's'
+            FROM pg_attribute AS attribute
+            WHERE attribute.attrelid = ?::regclass
+              AND attribute.attname = ?
+              AND NOT attribute.attisdropped
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setString(1, table)
+            statement.setString(2, column)
+            statement.executeQuery().use { rows ->
+                assertTrue(rows.next())
+                rows.getBoolean(1)
+            }
+        }
+
+    private fun functionDefinition(connection: Connection, signature: String): String =
+        connection.prepareStatement("SELECT pg_get_functiondef(?::regprocedure)").use { statement ->
+            statement.setString(1, signature)
             statement.executeQuery().use { rows ->
                 assertTrue(rows.next())
                 rows.getString(1)

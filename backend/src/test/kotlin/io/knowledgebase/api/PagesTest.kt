@@ -152,8 +152,7 @@ class PagesTest {
                         "type":"document",
                         "id":"${fixture.document.id}",
                         "label":"${fixture.document.title}"
-                    },
-                    "detail":"detailed"
+                    }
                         }""".trimIndent(),
                     )
                 }
@@ -162,7 +161,7 @@ class PagesTest {
                 val pageId = created.getValue("id").jsonPrimitive.content
                 assertEquals("Which beacon does the launch protocol use", created.getValue("title").jsonPrimitive.content)
                 assertFalse(created.getValue("insufficientEvidence").jsonPrimitive.content.toBoolean())
-                assertEquals("detailed", created.getValue("detail").jsonPrimitive.content)
+                assertEquals("page", created.getValue("detail").jsonPrimitive.content)
 
                 assertEquals(
                     HttpStatusCode.OK,

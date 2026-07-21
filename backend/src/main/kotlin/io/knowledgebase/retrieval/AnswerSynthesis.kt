@@ -12,6 +12,7 @@ import io.knowledgebase.model.AnswerStatus
 import io.knowledgebase.model.Citation
 import io.knowledgebase.model.SearchMode
 import io.knowledgebase.model.SearchRequest
+import io.knowledgebase.model.isSourceBackedEvidence
 import io.knowledgebase.security.RequestPrincipal
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -116,8 +117,23 @@ class ExtractiveAnswerSynthesizer(
         val citations = usedEvidenceIndices.map { evidenceIndex ->
             citationFor(evidence[evidenceIndex], citationIndexByEvidence.getValue(evidenceIndex))
         }
-        val answer = chosen.joinToString("\n") { statement ->
-            "- ${statement.text} [${citationIndexByEvidence.getValue(statement.evidenceIndex)}]"
+        val citedStatements = chosen.map { statement ->
+            "${statement.text} [${citationIndexByEvidence.getValue(statement.evidenceIndex)}]"
+        }
+        val answer = if (request.detail == AnswerDetail.PAGE) {
+            buildString {
+                appendLine("## Overview")
+                appendLine()
+                appendLine(citedStatements.first())
+                if (citedStatements.size > 1) {
+                    appendLine()
+                    appendLine("## Details")
+                    appendLine()
+                    citedStatements.drop(1).forEach { append("- ").appendLine(it) }
+                }
+            }.trim()
+        } else {
+            citedStatements.joinToString("\n") { "- $it" }
         }
         val confidence = (
             chosen.map(ExtractedStatement::score).average().coerceAtLeast(0.0) * 0.45 +
@@ -185,6 +201,7 @@ class ModelAnswerSynthesizer(
             - Give the direct answer early, then explain the relevant context and reasoning.
             - Use common words where they are precise, and preserve necessary technical terminology.
             - Use consistent terms for the same concepts.
+            - Answer in the language of the question. If the question does not establish a language, use the dominant language of the evidence.
             - Prefer active voice and readable sentences, but vary sentence structure naturally.
             - Include supported nuance, caveats, and relationships when they help answer the question.
             - Remove filler and repetition. Do not remove technical facts or necessary explanation for brevity.
@@ -199,6 +216,8 @@ class ModelAnswerSynthesizer(
             ${request.detail.synthesisInstruction}
             Use a list when it makes steps, options, or comparisons clearer.
             Cite every factual paragraph with one or more markers like [1].
+            Every Markdown block other than a heading must contain at least one citation marker, including introductions, lists, tables, block quotes, and fenced examples. Do not add a table of contents, sources section, metadata block, or other uncited block.
+            Set citationIndices to exactly the distinct citation numbers used in the answer, with no missing or unused numbers.
             If the evidence does not support an answer, set status to "insufficient_evidence".
             Return only JSON shaped as:
             {"status":"answered","answer":"answer with [1] citations","citationIndices":[1]}
@@ -227,12 +246,18 @@ class ModelAnswerSynthesizer(
             val validRange = citations.indices.map { it + 1 }.toSet()
             val paragraphsAreCited = decoded.answer.split(Regex("\\n\\s*\\n"))
                 .filter(String::isNotBlank)
-                .all(CITATION_MARKER::containsMatchIn)
-            val valid = decoded.status == "answered" && decoded.answer.isNotBlank() &&
-                markers.isNotEmpty() && markers == declared && markers.all(validRange::contains) && paragraphsAreCited
-            if (!valid) {
+                .all { block -> block.isMarkdownHeading() || CITATION_MARKER.containsMatchIn(block) }
+            val invalidReason = when {
+                decoded.status != "answered" || decoded.answer.isBlank() -> "invalid answer status"
+                markers.isEmpty() -> "missing citation markers"
+                markers != declared -> "citation declaration mismatch"
+                !markers.all(validRange::contains) -> "out-of-range citation markers"
+                !paragraphsAreCited -> "uncited Markdown blocks"
+                else -> null
+            }
+            if (invalidReason != null) {
                 return fallback.synthesize(request, retrieval).withWarning(
-                    "Model answer had invalid citations; deterministic synthesis was used",
+                    "Model answer had invalid citations ($invalidReason); deterministic synthesis was used",
                 )
             }
             val used = citations.filter { it.index in markers }
@@ -265,6 +290,10 @@ class ModelAnswerSynthesizer(
 
     companion object {
         private val CITATION_MARKER = Regex("\\[(\\d+)]")
+
+        private fun String.isMarkdownHeading(): Boolean = lineSequence()
+            .filter(String::isNotBlank)
+            .all { it.matches(Regex("^#{1,6}\\s+\\S.*$")) }
     }
 }
 
@@ -291,6 +320,9 @@ class KnowledgeAnswerService(
 
 internal fun citationFor(evidence: ExpandedEvidence, index: Int): Citation {
     val record = evidence.scored.evidence
+    require(record.chunk.isSourceBackedEvidence()) {
+        "Citations require source-backed evidence"
+    }
     return Citation(
         index = index,
         chunkId = record.chunk.id,
@@ -334,6 +366,7 @@ private val AnswerDetail.maximumOutputTokens: Int
         AnswerDetail.BRIEF -> 600
         AnswerDetail.BALANCED -> 1_200
         AnswerDetail.DETAILED -> 2_000
+        AnswerDetail.PAGE -> 4_000
     }
 
 private val AnswerDetail.extractiveStatementLimit: Int
@@ -341,6 +374,7 @@ private val AnswerDetail.extractiveStatementLimit: Int
         AnswerDetail.BRIEF -> 4
         AnswerDetail.BALANCED -> 7
         AnswerDetail.DETAILED -> 12
+        AnswerDetail.PAGE -> 12
     }
 
 private val AnswerDetail.synthesisInstruction: String
@@ -351,4 +385,6 @@ private val AnswerDetail.synthesisInstruction: String
             "Write a complete explanation with relevant context, reasoning, steps, and caveats. Develop the answer beyond a summary when the evidence supports it."
         AnswerDetail.DETAILED ->
             "Write a thorough explanation. Include supported mechanisms, alternatives, edge cases, limitations, and practical implications when relevant."
+        AnswerDetail.PAGE ->
+            "Write the body of a polished wiki page in Markdown. The surrounding Page view already supplies the level-one title, so begin with a concise cited introduction and organize the rest under informative level-two and level-three headings. Use paragraphs, lists, tables, and fenced code blocks when the evidence supports them and they improve understanding. Cover purpose, responsibilities, architecture or operation, integrations, and practical usage when relevant; omit unsupported sections. Keep headings concise and do not put citation markers in headings."
     }

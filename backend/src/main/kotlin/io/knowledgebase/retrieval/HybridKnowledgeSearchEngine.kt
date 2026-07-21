@@ -6,6 +6,7 @@ import io.knowledgebase.model.SearchHit
 import io.knowledgebase.model.SearchMode
 import io.knowledgebase.model.SearchRequest
 import io.knowledgebase.model.SearchResponse
+import io.knowledgebase.model.isSourceBackedEvidence
 import io.knowledgebase.model.publicEvidenceMetadata
 import io.knowledgebase.security.AccessControl
 import io.knowledgebase.security.DefaultAccessControl
@@ -64,6 +65,7 @@ class HybridKnowledgeSearchEngine(
                             kind = channel.kind,
                             candidates = result.candidates
                                 .asSequence()
+                                .filter { it.evidence.chunk.isSourceBackedEvidence() }
                                 .filter { matchesFilters(it.evidence, request) }
                                 .filter { canRead(it.evidence, principal) }
                                 .take(request.candidateLimit)

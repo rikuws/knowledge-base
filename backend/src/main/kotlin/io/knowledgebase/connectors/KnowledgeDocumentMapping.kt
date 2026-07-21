@@ -28,6 +28,7 @@ fun NormalizedDocument.toKnowledgeDocument(
         projectIds = effectiveProjectIds,
         title = title,
         content = content,
+        semanticContent = semanticContent,
         kind = kind.toCoreKind(),
         mimeType = mimeType,
         language = language,

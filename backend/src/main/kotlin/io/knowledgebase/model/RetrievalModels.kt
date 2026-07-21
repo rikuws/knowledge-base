@@ -156,6 +156,9 @@ enum class AnswerDetail {
 
     @SerialName("detailed")
     DETAILED,
+
+    @SerialName("page")
+    PAGE,
 }
 
 @Serializable

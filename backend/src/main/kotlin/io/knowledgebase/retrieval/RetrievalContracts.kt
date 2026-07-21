@@ -6,6 +6,7 @@ import io.knowledgebase.model.KnowledgeSource
 import io.knowledgebase.model.ScoreBreakdown
 import io.knowledgebase.model.SearchRequest
 import io.knowledgebase.model.SearchResponse
+import io.knowledgebase.model.isSourceBackedEvidence
 import io.knowledgebase.security.RequestPrincipal
 
 /** Evidence plus its parent records, kept together to avoid title/URL denormalization leaks. */
@@ -77,6 +78,9 @@ data class ExpandedEvidence(
         require(chunks.isNotEmpty()) { "Expanded evidence must contain its primary chunk" }
         require(chunks.any { it.id == scored.evidence.chunk.id }) {
             "Expanded evidence must contain its primary chunk"
+        }
+        require(scored.evidence.chunk.isSourceBackedEvidence() && chunks.all(KnowledgeChunk::isSourceBackedEvidence)) {
+            "Expanded evidence may contain only source-backed chunks"
         }
         require(contextualText.isNotBlank()) { "Expanded context must not be blank" }
     }

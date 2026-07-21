@@ -26,7 +26,7 @@ import kotlinx.serialization.json.Json
 class CopilotCliChatModel(
     private val executable: String = "copilot",
     override val name: String = "gpt-5.5",
-    private val reasoningEffort: String = "high",
+    private val reasoningEffort: String = "xhigh",
     private val timeout: Duration = Duration.ofMinutes(5),
     internal val workingDirectory: Path,
     private val process: CopilotCliProcessTransport = JvmCopilotCliProcessTransport(),

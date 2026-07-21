@@ -5,13 +5,18 @@ import io.knowledgebase.connectors.ConnectorDigests
 import io.knowledgebase.connectors.DelegatedIndexReceipt
 import io.knowledgebase.model.Authority
 import io.knowledgebase.model.DocumentKind
+import io.knowledgebase.model.EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY
 import io.knowledgebase.model.KnowledgeChunk
 import io.knowledgebase.model.KnowledgeDocument
 import io.knowledgebase.model.KnowledgeProject
 import io.knowledgebase.model.KnowledgeSource
+import io.knowledgebase.model.SOURCE_RANGE_DERIVED
+import io.knowledgebase.model.SOURCE_RANGE_METADATA_KEY
 import io.knowledgebase.model.SearchFilters
 import io.knowledgebase.model.SourceStatus
 import io.knowledgebase.model.SourceType
+import io.knowledgebase.model.isSemanticIndexable
+import io.knowledgebase.model.validateEvidenceProjectionAnchors
 import io.knowledgebase.security.AccessPolicy
 import io.knowledgebase.security.AclEffect
 import io.knowledgebase.security.AclEntry
@@ -399,7 +404,11 @@ class PostgresKnowledgeRepository(
                     ON CONFLICT (id) DO UPDATE SET
                         slug = EXCLUDED.slug, name = EXCLUDED.name,
                         description = EXCLUDED.description, metadata = EXCLUDED.metadata,
-                        updated_at = EXCLUDED.updated_at
+                        updated_at = GREATEST(
+                            EXCLUDED.updated_at,
+                            projects.created_at,
+                            projects.updated_at
+                        )
                     """.trimIndent(),
                 ).use { statement ->
                     statement.setString(1, project.id)
@@ -484,7 +493,12 @@ class PostgresKnowledgeRepository(
                 kind = EXCLUDED.kind, name = EXCLUDED.name,
                 description = EXCLUDED.description, authority = EXCLUDED.authority,
                 status = EXCLUDED.status, config = EXCLUDED.config,
-                last_sync_at = EXCLUDED.last_sync_at, updated_at = EXCLUDED.updated_at
+                last_sync_at = EXCLUDED.last_sync_at,
+                updated_at = GREATEST(
+                    EXCLUDED.updated_at,
+                    sources.created_at,
+                    sources.updated_at
+                )
             """.trimIndent(),
         ).use { statement ->
             statement.setString(1, source.id)
@@ -611,10 +625,12 @@ class PostgresKnowledgeRepository(
             }
         }
         if (chunks.isNotEmpty()) {
+            val semanticChunks = chunks.filter(KnowledgeChunk::isSemanticIndexable)
             val generationId = proseEmbeddingGeneration
-                ?: chunks.firstNotNullOfOrNull { it.metadata["embeddingGeneration"] }
-                ?: LEGACY_PROSE_GENERATION
-            val definition = requireWritableProseGeneration(generationId)
+                ?: semanticChunks.asSequence()
+                    .firstNotNullOfOrNull { it.metadata["embeddingGeneration"] }
+                ?: LEGACY_PROSE_GENERATION.takeIf { semanticChunks.isNotEmpty() }
+            val definition = generationId?.let { requireWritableProseGeneration(it) }
             chunks.forEach { chunk -> insertChunk(chunk, definition, proseEmbeddingGeneration != null) }
         }
     }
@@ -1029,6 +1045,7 @@ class PostgresKnowledgeRepository(
         }) {
             "Chunks may not change their document source or widen its project scope"
         }
+        validateEvidenceProjectionAnchors(chunks)
     }
 
     override fun close() = database.close()
@@ -1039,9 +1056,15 @@ class PostgresKnowledgeRepository(
         principal: RequestPrincipal,
     ): List<ScoredEvidenceRecord> {
         if (scoredIds.isEmpty()) return emptyList()
-        val evidenceById = hydrateEvidence(scoredIds.map(Pair<String, Double>::first), filters, principal)
+        // Several search-only projections may resolve to the same source chunk.
+        // Keep that anchor's strongest native score and hydrate it only once.
+        val collapsedScores = scoredIds
+            .groupBy(Pair<String, Double>::first, Pair<String, Double>::second)
+            .map { (chunkId, scores) -> chunkId to scores.max() }
+            .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
+        val evidenceById = hydrateEvidence(collapsedScores.map(Pair<String, Double>::first), filters, principal)
             .associateBy { it.chunk.id }
-        return scoredIds.mapNotNull { (chunkId, score) ->
+        return collapsedScores.mapNotNull { (chunkId, score) ->
             evidenceById[chunkId]?.let { ScoredEvidenceRecord(it, score) }
         }
     }
@@ -1445,36 +1468,48 @@ class PostgresKnowledgeRepository(
 
     private fun Connection.insertChunk(
         chunk: KnowledgeChunk,
-        generation: EmbeddingGenerationDefinition,
+        generation: EmbeddingGenerationDefinition?,
         requireEmbedding: Boolean,
     ) {
-        require(chunk.embedding == null || chunk.embedding.size == generation.dimensions) {
+        val semanticIndexable = chunk.isSemanticIndexable()
+        val embeddingGeneration = if (semanticIndexable) generation else null
+        require(embeddingGeneration != null || !semanticIndexable) {
+            "Semantic-indexable chunks require a registered prose embedding generation"
+        }
+        require(
+            embeddingGeneration == null ||
+                chunk.embedding == null ||
+                chunk.embedding.size == embeddingGeneration.dimensions,
+        ) {
             "Prose embedding width does not match its generation"
         }
-        require(chunk.embedding == null || chunk.embedding.all(Float::isFinite)) {
+        require(!semanticIndexable || chunk.embedding == null || chunk.embedding.all(Float::isFinite)) {
             "Prose embeddings must contain only finite values"
         }
-        require(!requireEmbedding || chunk.embedding != null) {
-            "Configured prose ingestion requires an embedding for every chunk"
+        require(!requireEmbedding || !semanticIndexable || chunk.embedding != null) {
+            "Configured prose ingestion requires an embedding for every semantic-indexable chunk"
         }
-        chunk.metadata["embeddingGeneration"]?.let { embeddedGeneration ->
-            require(embeddedGeneration == generation.id) {
-                "Chunk embedding generation metadata is incompatible with storage"
+        if (semanticIndexable) {
+            val requiredGeneration = requireNotNull(embeddingGeneration)
+            chunk.metadata["embeddingGeneration"]?.let { embeddedGeneration ->
+                require(embeddedGeneration == requiredGeneration.id) {
+                    "Chunk embedding generation metadata is incompatible with storage"
+                }
             }
-        }
-        chunk.metadata["embeddingModel"]?.let { embeddedModel ->
-            require(embeddedModel == generation.model) {
-                "Chunk embedding model metadata is incompatible with storage"
+            chunk.metadata["embeddingModel"]?.let { embeddedModel ->
+                require(embeddedModel == requiredGeneration.model) {
+                    "Chunk embedding model metadata is incompatible with storage"
+                }
             }
-        }
-        chunk.metadata["embeddingRevision"]?.let { embeddedRevision ->
-            require(embeddedRevision == generation.revision) {
-                "Chunk embedding revision metadata is incompatible with storage"
+            chunk.metadata["embeddingRevision"]?.let { embeddedRevision ->
+                require(embeddedRevision == requiredGeneration.revision) {
+                    "Chunk embedding revision metadata is incompatible with storage"
+                }
             }
-        }
-        chunk.metadata["embeddingInputContract"]?.let { inputContract ->
-            require(inputContract == generation.inputContract) {
-                "Chunk embedding input contract metadata is incompatible with storage"
+            chunk.metadata["embeddingInputContract"]?.let { inputContract ->
+                require(inputContract == requiredGeneration.inputContract) {
+                    "Chunk embedding input contract metadata is incompatible with storage"
+                }
             }
         }
         prepareStatement(
@@ -1498,7 +1533,10 @@ class PostgresKnowledgeRepository(
             statement.setInt(10, chunk.charStart)
             statement.setInt(11, chunk.charEnd)
             statement.setInt(12, chunk.tokenCount)
-            if (chunk.embedding == null || generation.storageProjection != "chunks.embedding") {
+            if (embeddingGeneration == null ||
+                chunk.embedding == null ||
+                embeddingGeneration.storageProjection != "chunks.embedding"
+            ) {
                 statement.setNull(13, Types.OTHER)
             } else {
                 statement.setObject(13, PGobject().apply {
@@ -1510,7 +1548,7 @@ class PostgresKnowledgeRepository(
             statement.setString(15, json.encodeToString(chunk.metadata))
             statement.executeUpdate()
         }
-        if (generation.storageProjection == "prose_chunk_embeddings") {
+        if (embeddingGeneration?.storageProjection == "prose_chunk_embeddings") {
             val embedding = requireNotNull(chunk.embedding) {
                 "Generation-scoped prose ingestion requires an embedding"
             }
@@ -1525,7 +1563,7 @@ class PostgresKnowledgeRepository(
                     embedded_at = now()
                 """.trimIndent(),
             ).use { statement ->
-                statement.setString(1, generation.id)
+                statement.setString(1, embeddingGeneration.id)
                 statement.setString(2, chunk.id)
                 statement.setString(3, ConnectorDigests.sha256(chunk.contextualText))
                 statement.setString(4, embedding.toPgVector())
@@ -2353,6 +2391,7 @@ class PostgresKnowledgeRepository(
                 JOIN sources AS s ON s.id = d.source_id
                 CROSS JOIN request_context AS rc
                 WHERE $AUTHORIZED_DOCUMENT_WHERE
+                  AND (chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY') IS DISTINCT FROM '$SOURCE_RANGE_DERIVED'
                   AND chunk.search_vector @@ websearch_to_tsquery('english', ?)
 
                 UNION ALL
@@ -2379,7 +2418,7 @@ class PostgresKnowledgeRepository(
             embedding_query AS (
                 SELECT ?::text AS generation_id, ?::halfvec AS embedding
             )
-            SELECT chunk.id AS chunk_id,
+            SELECT evidence_chunk.id AS chunk_id,
                    (1.0 - (chunk.embedding <=> embedding_query.embedding))::double precision
                        AS native_score
             FROM chunks AS chunk
@@ -2389,10 +2428,20 @@ class PostgresKnowledgeRepository(
              AND generation.corpus = 'prose'
              AND generation.status = 'active'
              AND generation.storage_projection = 'chunks.embedding'
+            JOIN chunks AS evidence_chunk
+              ON evidence_chunk.document_id = chunk.document_id
+             AND evidence_chunk.id = CASE
+                    WHEN chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY' = '$SOURCE_RANGE_DERIVED'
+                        THEN NULLIF(chunk.metadata ->> '$EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY', '')
+                    ELSE chunk.id
+                 END
+             AND (evidence_chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY')
+                    IS DISTINCT FROM '$SOURCE_RANGE_DERIVED'
             JOIN documents AS d ON d.id = chunk.document_id
             JOIN sources AS s ON s.id = d.source_id
             CROSS JOIN request_context AS rc
             WHERE $AUTHORIZED_DOCUMENT_WHERE
+              AND chunk.semantic_indexable
               AND chunk.embedding IS NOT NULL
             ORDER BY chunk.embedding <=> embedding_query.embedding
             LIMIT ?
@@ -2404,7 +2453,7 @@ class PostgresKnowledgeRepository(
             embedding_query AS (
                 SELECT ?::text AS generation_id, ?::vector AS embedding
             )
-            SELECT chunk.id AS chunk_id,
+            SELECT evidence_chunk.id AS chunk_id,
                    (1.0 - (embedding.embedding <=> embedding_query.embedding))::double precision
                        AS native_score
             FROM prose_chunk_embeddings AS embedding
@@ -2416,11 +2465,21 @@ class PostgresKnowledgeRepository(
              AND generation.status = 'active'
              AND generation.storage_projection = 'prose_chunk_embeddings'
             JOIN chunks AS chunk ON chunk.id = embedding.chunk_id
+            JOIN chunks AS evidence_chunk
+              ON evidence_chunk.document_id = chunk.document_id
+             AND evidence_chunk.id = CASE
+                    WHEN chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY' = '$SOURCE_RANGE_DERIVED'
+                        THEN NULLIF(chunk.metadata ->> '$EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY', '')
+                    ELSE chunk.id
+                 END
+             AND (evidence_chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY')
+                    IS DISTINCT FROM '$SOURCE_RANGE_DERIVED'
             JOIN documents AS d ON d.id = chunk.document_id
             JOIN sources AS s ON s.id = d.source_id
             CROSS JOIN request_context AS rc
             WHERE $AUTHORIZED_DOCUMENT_WHERE
               AND embedding.generation_id = embedding_query.generation_id
+              AND chunk.semantic_indexable
             ORDER BY embedding.embedding <=> embedding_query.embedding
             LIMIT ?
             """.trimIndent()
@@ -2434,8 +2493,11 @@ class PostgresKnowledgeRepository(
             LEFT JOIN prose_chunk_embeddings AS embedding
               ON embedding.chunk_id = chunk.id
              AND embedding.generation_id = ?
-            WHERE embedding.chunk_id IS NULL
-               OR embedding.input_hash <> encode(digest(chunk.contextual_content, 'sha256'), 'hex')
+            WHERE chunk.semantic_indexable
+              AND (
+                  embedding.chunk_id IS NULL
+                  OR embedding.input_hash <> encode(digest(chunk.contextual_content, 'sha256'), 'hex')
+              )
             ORDER BY chunk.id
             LIMIT ?
             """
@@ -2448,6 +2510,7 @@ class PostgresKnowledgeRepository(
             SELECT ?, chunk.id, ?, ?::vector
             FROM chunks AS chunk
             WHERE chunk.id = ?
+              AND chunk.semantic_indexable
               AND encode(digest(chunk.contextual_content, 'sha256'), 'hex') = ?
             ON CONFLICT (generation_id, chunk_id) DO UPDATE SET
                 input_hash = EXCLUDED.input_hash,
@@ -2467,6 +2530,7 @@ class PostgresKnowledgeRepository(
             JOIN sources AS s ON s.id = d.source_id
             CROSS JOIN request_context AS rc
             WHERE $AUTHORIZED_DOCUMENT_WHERE
+              AND (chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY') IS DISTINCT FROM '$SOURCE_RANGE_DERIVED'
               AND chunk.id = ANY (?::text[])
             """.trimIndent()
 
@@ -2501,6 +2565,7 @@ class PostgresKnowledgeRepository(
             JOIN sources AS s ON s.id = d.source_id
             CROSS JOIN request_context AS rc
             WHERE $AUTHORIZED_DOCUMENT_WHERE
+              AND (chunk.metadata ->> '$SOURCE_RANGE_METADATA_KEY') IS DISTINCT FROM '$SOURCE_RANGE_DERIVED'
               AND chunk.document_id = ?
               AND chunk.ordinal BETWEEN ? AND ?
             ORDER BY chunk.ordinal

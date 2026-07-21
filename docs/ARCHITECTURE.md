@@ -54,6 +54,8 @@ The schema installs `vector` and `pgcrypto`, uses GIN indexes for lexical fields
 
 In PostgreSQL mode, lexical retrieval (prose and code) and prose-vector retrieval execute as bounded, ordered GIN/pgvector queries with source, document, project-scope, generation, and metadata filters applied before `LIMIT`; Kotlin then rehydrates only those candidate IDs and repeats authorization. Only the exact active prose generation is eligible. Memory mode implements the same bounded repository contract for development. CocoIndex code-semantic search runs in the separately active code generation and applies the encoded request principal plus requested scopes before ranking; Kotlin rechecks every returned ID before fusion.
 
+Search-only derived prose, such as a Slack thread distillation, is stored as an explicitly marked projection with a validated same-document raw-evidence anchor. Its vector may determine semantic rank, but the repository returns the raw anchor ID and content before fusion. Derived projections are excluded from lexical search, direct hydration, neighbor expansion, reranking, answer context, and citations. This lets lexical and semantic ranks for one Slack passage fuse on the same stable evidence ID without presenting model-created text as authored source material.
+
 ## Ingestion lifecycle
 
 Every connector implements two operations:
@@ -108,15 +110,18 @@ An Ask request follows this sequence:
 9. A sufficiency policy checks relevance before synthesis. Weak accessible evidence produces an explicit `insufficient_evidence` answer with no citations.
 10. The answer, citation snapshot, confidence/warnings, and optional feedback are stored for the requesting principal.
 
-Ask and Page creation accept a bounded `detail` value of `brief`, `balanced`, or
-`detailed`, defaulting to `balanced`. Detail changes only final-answer composition,
-the model output-token allowance, and the number of deterministic fallback
-statements. It does not change retrieval breadth, configured model reasoning
-effort, evidence sufficiency, permission enforcement, or citation validation.
+Ask and Page creation accept a bounded `detail` value of `brief`, `balanced`,
+`detailed`, or `page`. Ask defaults to `balanced`; Page creation defaults to
+`page`. The Page presentation produces a wiki-style Markdown body with a cited
+introduction and titled sections. Detail changes only final-answer composition,
+the model output-token allowance, and the number and structure of deterministic
+fallback statements. It does not change retrieval breadth, configured model
+reasoning effort, evidence sufficiency, permission enforcement, or citation
+validation.
 
 External inference is optional. PostgreSQL mode always uses its dedicated generation-aware embedding provider, which the local stack supplies with the pinned host-native Granite service. `KNOWLEDGE_AI_BASE_URL` and `KNOWLEDGE_AI_API_KEY` affect chat and reranking only; without them, reranking is heuristic and answers are extractive unless the demo-only Copilot CLI synthesis path is enabled. Memory mode retains deterministic feature-hash embeddings so backend/UI development does not require PostgreSQL or Python.
 
-When `KNOWLEDGE_COPILOT_CLI_ENABLED=true`, the backend sends the permission-filtered question and expanded evidence over standard input to the local `copilot` executable. The default invocation runs from a private empty temporary directory, selects `gpt-5.5` with `high` reasoning, and disables CLI tools, custom instructions, built-in MCP, remote export, and auto-update. The executable calls remote GitHub Copilot inference, while the backend retains the normal citation validation and deterministic fallback. This branch overrides answer synthesis only. Granite embeddings remain local, and a separately configured OpenAI-compatible provider may still rerank permission-filtered candidates. One CLI completion may run at a time; overlap fails to deterministic synthesis rather than queuing. The CLI branch is restricted in configuration and request-principal resolution to a loopback, synthetic-`local-user` demonstration and is not a production API integration.
+When `KNOWLEDGE_COPILOT_CLI_ENABLED=true`, the backend sends the permission-filtered question and expanded evidence over standard input to the local `copilot` executable. The default invocation runs from a private empty temporary directory, selects `gpt-5.5` with `xhigh` reasoning, and disables CLI tools, custom instructions, built-in MCP, remote export, and auto-update. The executable calls remote GitHub Copilot inference, while the backend retains normal citation validation and deterministic fallback. The same model performs bounded Slack thread distillation. Granite embeddings remain local, reranking stays heuristic, and startup rejects a simultaneously configured OpenAI-compatible chat provider. One CLI completion may run at a time; overlap fails to deterministic synthesis or distillation rather than queuing. The CLI branch is restricted in configuration and request-principal resolution to a loopback, synthetic-`local-user` demonstration and is not a production API integration.
 
 Page creation is a persistence operation over this same pipeline, not another
 retrieval or ingestion path. `POST /api/pages` runs Ask for the caller and scope;
@@ -133,7 +138,7 @@ Page lifecycle.
 
 ## Interfaces
 
-The web API exposes bootstrap data, projects, documents, search, Ask/answer history, owner-scoped Pages, feedback, explicit source read ACLs, connector creation, background source synchronization, and sync-run polling/history. `POST /api/ask` and `POST /api/pages` accept `{question, scope, detail}`, where `detail` is optional and defaults to `balanced`. Page creation returns `201 Created`, `GET /api/pages` lists the caller's Pages, and `GET /api/pages/{id}` opens one after citation authorization is revalidated. Health probes are available at `/health/live` and `/health/ready`.
+The web API exposes bootstrap data, projects, documents, search, Ask/answer history, owner-scoped Pages, feedback, explicit source read ACLs, connector creation, background source synchronization, and sync-run polling/history. `POST /api/ask` and `POST /api/pages` accept `{question, scope, detail}`. The optional `detail` defaults to `balanced` for Ask and `page` for Page creation. Page creation returns `201 Created`, `GET /api/pages` lists the caller's Pages, and `GET /api/pages/{id}` opens one after citation authorization is revalidated. Health probes are available at `/health/live` and `/health/ready`.
 
 Bootstrap includes an opaque `principalContextRevision`: a SHA-256 digest of the complete request-time user/service identity and sorted group/role memberships. The browser uses revision changes to abort in-flight permission-bearing work, clear and remount its workspace state, and refetch through the API. The digest is a cache partition signal, not an authentication token or authorization decision.
 

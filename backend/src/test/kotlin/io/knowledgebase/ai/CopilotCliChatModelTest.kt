@@ -22,7 +22,7 @@ class CopilotCliChatModelTest {
     lateinit var temporaryDirectory: Path
 
     @Test
-    fun `uses stdin with the fixed GPT 5_5 high tool-less invocation`() = runBlocking {
+    fun `uses stdin with the fixed GPT 5_5 xhigh tool-less invocation`() = runBlocking {
         var captured: CopilotCliProcessInvocation? = null
         val model = CopilotCliChatModel(
             workingDirectory = temporaryDirectory,
@@ -52,7 +52,7 @@ class CopilotCliChatModelTest {
         val invocation = requireNotNull(captured)
         assertEquals("copilot", invocation.command.first())
         assertTrue(invocation.command.windowed(2).any { it == listOf("--model", "gpt-5.5") })
-        assertTrue(invocation.command.windowed(2).any { it == listOf("--reasoning-effort", "high") })
+        assertTrue(invocation.command.windowed(2).any { it == listOf("--reasoning-effort", "xhigh") })
         assertTrue("--available-tools=" in invocation.command)
         assertTrue("--disable-builtin-mcps" in invocation.command)
         assertTrue("--no-custom-instructions" in invocation.command)

@@ -1,9 +1,19 @@
 package io.knowledgebase.chunking
 
 import io.knowledgebase.model.DocumentKind
+import io.knowledgebase.model.CONTENT_REPRESENTATION_METADATA_KEY
+import io.knowledgebase.model.CONTENT_REPRESENTATION_NORMALIZED
+import io.knowledgebase.model.CONTENT_REPRESENTATION_RAW
+import io.knowledgebase.model.EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY
 import io.knowledgebase.model.KnowledgeChunk
 import io.knowledgebase.model.KnowledgeDocument
+import io.knowledgebase.model.RESERVED_EVIDENCE_METADATA_KEYS
+import io.knowledgebase.model.SEMANTIC_INDEXABLE_METADATA_KEY
+import io.knowledgebase.model.SOURCE_RANGE_DERIVED
+import io.knowledgebase.model.SOURCE_RANGE_METADATA_KEY
+import io.knowledgebase.model.SOURCE_RANGE_SOURCE
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.max
 import kotlinx.serialization.Serializable
 
@@ -31,20 +41,90 @@ class ContextualDocumentChunker : DocumentChunker {
     override fun chunk(document: KnowledgeDocument, options: ChunkingOptions): List<KnowledgeChunk> {
         if (document.content.isBlank()) return emptyList()
 
+        val semanticContent = document.semanticContent?.takeIf(String::isNotBlank)
+            ?: return chunkContent(document, document.content, options)
+        val rawChunks = chunkContent(
+            document = document,
+            content = document.content,
+            options = options,
+            metadata = mapOf(
+                CONTENT_REPRESENTATION_METADATA_KEY to CONTENT_REPRESENTATION_RAW,
+                SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_SOURCE,
+                SEMANTIC_INDEXABLE_METADATA_KEY to false.toString(),
+            ),
+        )
+        val semanticChunks = chunkContent(
+            document = document,
+            content = semanticContent,
+            options = options,
+            firstOrdinal = rawChunks.size,
+            sourceBacked = false,
+            metadata = mapOf(
+                CONTENT_REPRESENTATION_METADATA_KEY to CONTENT_REPRESENTATION_NORMALIZED,
+                SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_DERIVED,
+                SEMANTIC_INDEXABLE_METADATA_KEY to true.toString(),
+            ),
+        ).mapNotNull { projection ->
+            evidenceAnchor(projection, rawChunks)?.let { anchor ->
+                projection.copy(
+                    metadata = projection.metadata +
+                        (EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY to anchor.id),
+                )
+            }
+        }
+        return rawChunks + semanticChunks
+    }
+
+    private fun chunkContent(
+        document: KnowledgeDocument,
+        content: String,
+        options: ChunkingOptions,
+        firstOrdinal: Int = 0,
+        sourceBacked: Boolean = true,
+        metadata: Map<String, String> = emptyMap(),
+    ): List<KnowledgeChunk> {
         val blocks = when (document.kind) {
             DocumentKind.MARKDOWN,
             DocumentKind.PAGE,
             DocumentKind.ISSUE,
-            -> markdownBlocks(document.content)
+            -> markdownBlocks(content)
 
-            DocumentKind.CODE -> codeBlocks(document.content, document.language)
-            else -> plainTextBlocks(document.content)
+            DocumentKind.CODE -> codeBlocks(content, document.language)
+            else -> plainTextBlocks(content)
         }
 
-        return assemble(document, blocks, options).mapIndexed { ordinal, segment ->
-            segment.toKnowledgeChunk(document, ordinal)
+        return assemble(content, blocks, options).mapIndexed { index, segment ->
+            segment.toKnowledgeChunk(
+                document = document,
+                source = content,
+                ordinal = firstOrdinal + index,
+                sourceBacked = sourceBacked,
+                additionalMetadata = metadata,
+            )
         }
     }
+
+    private fun evidenceAnchor(
+        projection: KnowledgeChunk,
+        rawChunks: List<KnowledgeChunk>,
+    ): KnowledgeChunk? {
+        val projectionTokens = anchorTokens(projection.content)
+        if (projectionTokens.isEmpty()) return null
+        return rawChunks.asSequence()
+            .map { raw -> raw to projectionTokens.intersect(anchorTokens(raw.content)).size }
+            .filter { (_, overlap) -> overlap > 0 }
+            .sortedWith(
+                compareByDescending<Pair<KnowledgeChunk, Int>> { it.second }
+                    .thenBy { it.first.ordinal },
+            )
+            .map(Pair<KnowledgeChunk, Int>::first)
+            .firstOrNull()
+    }
+
+    private fun anchorTokens(content: String): Set<String> = ANCHOR_TOKEN.findAll(content)
+        .map { it.value.lowercase(Locale.ROOT) }
+        .filter { token -> token.length >= 3 && token !in ANCHOR_STOP_WORDS }
+        .toSet()
 
     private fun markdownBlocks(content: String): List<TextBlock> {
         val lines = indexedLines(content)
@@ -160,21 +240,21 @@ class ContextualDocumentChunker : DocumentChunker {
     }
 
     private fun assemble(
-        document: KnowledgeDocument,
+        source: String,
         initialBlocks: List<TextBlock>,
         options: ChunkingOptions,
     ): List<ChunkSegment> {
-        val blocks = initialBlocks.flatMap { splitOversizeBlock(document.content, it, options) }
+        val blocks = initialBlocks.flatMap { splitOversizeBlock(source, it, options) }
         if (blocks.isEmpty()) return emptyList()
 
         val result = mutableListOf<ChunkSegment>()
         var pending = mutableListOf<TextBlock>()
 
-        fun pendingTokens(): Int = pending.sumOf { tokenCount(document.content.substring(it.start, it.end)) }
+        fun pendingTokens(): Int = pending.sumOf { tokenCount(source.substring(it.start, it.end)) }
 
         fun emit() {
             if (pending.isEmpty()) return
-            result += segment(document.content, pending)
+            result += segment(source, pending)
 
             if (options.overlapTokens == 0) {
                 pending = mutableListOf()
@@ -183,7 +263,7 @@ class ContextualDocumentChunker : DocumentChunker {
             val overlap = mutableListOf<TextBlock>()
             var count = 0
             for (block in pending.asReversed()) {
-                val blockTokens = tokenCount(document.content.substring(block.start, block.end))
+                val blockTokens = tokenCount(source.substring(block.start, block.end))
                 if (overlap.isNotEmpty() && count + blockTokens > options.overlapTokens) break
                 if (blockTokens > options.overlapTokens) break
                 overlap.add(0, block)
@@ -193,7 +273,7 @@ class ContextualDocumentChunker : DocumentChunker {
         }
 
         for (block in blocks) {
-            val blockTokens = tokenCount(document.content.substring(block.start, block.end))
+            val blockTokens = tokenCount(source.substring(block.start, block.end))
             val changesContext = pending.isNotEmpty() && pending.last().headings != block.headings
             if (changesContext || (pending.isNotEmpty() && pendingTokens() + blockTokens > options.targetTokens)) {
                 emit()
@@ -203,13 +283,13 @@ class ContextualDocumentChunker : DocumentChunker {
             if (pendingTokens() >= options.maximumTokens) emit()
         }
         if (pending.isNotEmpty()) {
-            val tail = segment(document.content, pending)
+            val tail = segment(source, pending)
             if (result.isNotEmpty() && tail.tokenCount < options.minimumTokens &&
                 result.last().headings == tail.headings
             ) {
                 val previous = result.removeLast()
                 val joined = segment(
-                    document.content,
+                    source,
                     listOf(
                         TextBlock(
                             previous.start,
@@ -265,8 +345,14 @@ class ContextualDocumentChunker : DocumentChunker {
         return ChunkSegment(start, end, lineNumberAt(source, start), lineNumberAt(source, end - 1), first.headings, count)
     }
 
-    private fun ChunkSegment.toKnowledgeChunk(document: KnowledgeDocument, ordinal: Int): KnowledgeChunk {
-        val content = document.content.substring(start, end)
+    private fun ChunkSegment.toKnowledgeChunk(
+        document: KnowledgeDocument,
+        source: String,
+        ordinal: Int,
+        sourceBacked: Boolean,
+        additionalMetadata: Map<String, String>,
+    ): KnowledgeChunk {
+        val content = source.substring(start, end)
         val prefix = buildList {
             add("Document: ${document.title}")
             if (headings.isNotEmpty()) add("Section: ${headings.joinToString(" > ")}")
@@ -283,18 +369,19 @@ class ContextualDocumentChunker : DocumentChunker {
             content = content,
             contextualText = contextual,
             headingPath = headings,
-            lineStart = startLine,
-            lineEnd = endLine,
-            charStart = start,
-            charEnd = end,
+            lineStart = startLine.takeIf { sourceBacked },
+            lineEnd = endLine.takeIf { sourceBacked },
+            charStart = start.takeIf { sourceBacked } ?: 0,
+            charEnd = end.takeIf { sourceBacked } ?: 0,
             tokenCount = tokenCount,
             metadata = buildMap {
-                putAll(document.metadata)
+                putAll(document.metadata - RESERVED_EVIDENCE_METADATA_KEYS)
                 put("documentTitle", document.title)
                 document.url?.let { put("documentUrl", it) }
                 document.language?.let { put("language", it) }
                 put("documentKind", document.kind.name)
                 put("contentHash", document.contentHash)
+                putAll(additionalMetadata)
             },
             authority = document.authority,
             accessPolicy = document.accessPolicy,
@@ -396,6 +483,12 @@ class ContextualDocumentChunker : DocumentChunker {
 
     companion object {
         private val TOKEN = Regex("[\\p{L}\\p{N}_]+|[^\\s]")
+        private val ANCHOR_TOKEN = Regex("[\\p{L}\\p{N}_./:-]+")
+        private val ANCHOR_STOP_WORDS = setOf(
+            "and", "are", "code", "decision", "for", "from", "how", "question", "resolution", "summary",
+            "systems", "that", "the", "this", "thread", "was", "were", "what", "when", "where", "which",
+            "with", "you", "your",
+        )
         private val MARKDOWN_HEADING = Regex("^(#{1,6})\\s+(.+?)\\s*$")
         private val FENCE = Regex("^(?:```|~~~).*$")
         private val PYTHON_DECLARATION = Regex("^\\s*(?:async\\s+)?(?:def|class)\\s+([A-Za-z_][A-Za-z0-9_]*)")

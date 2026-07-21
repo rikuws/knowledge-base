@@ -79,13 +79,13 @@ class KnowledgeRuntimeConfigurationTest {
     }
 
     @Test
-    fun `Copilot CLI demo defaults to GPT 5_5 with high reasoning`() {
+    fun `Copilot CLI demo defaults to GPT 5_5 with xhigh reasoning`() {
         val settings = CopilotCliSettings()
 
         assertEquals(false, settings.enabled)
         assertEquals("copilot", settings.executable)
         assertEquals("gpt-5.5", settings.model)
-        assertEquals("high", settings.reasoningEffort)
+        assertEquals("xhigh", settings.reasoningEffort)
         assertEquals(Duration.ofMinutes(5), settings.timeout)
     }
 
@@ -241,6 +241,25 @@ class KnowledgeRuntimeConfigurationTest {
     }
 
     @Test
+    fun `Copilot CLI demo excludes the generic hosted chat provider`() {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            localSettings(
+                copilotCli = CopilotCliSettings(enabled = true),
+                ai = AiSettings(
+                    baseUrl = "https://model.example.test/v1",
+                    apiKey = "configured-secret",
+                    chatModel = "hosted-model",
+                ),
+            )
+        }
+
+        assertEquals(
+            "Copilot CLI demo cannot be combined with the hosted chat provider",
+            failure.message,
+        )
+    }
+
+    @Test
     fun `Copilot CLI changes synthesis only while local retrieval models remain deterministic`() {
         var workingDirectory: Path? = null
         KnowledgeRuntime(
@@ -261,7 +280,7 @@ class KnowledgeRuntimeConfigurationTest {
             }
             val nested = Files.createDirectory(model.workingDirectory.resolve("nested"))
             Files.writeString(nested.resolve("session-state"), "synthetic state")
-            assertEquals("copilot-cli:gpt-5.5:high", runtime.answerSynthesisDescription)
+            assertEquals("copilot-cli:gpt-5.5:xhigh", runtime.answerSynthesisDescription)
         }
         assertFalse(Files.exists(requireNotNull(workingDirectory)))
     }

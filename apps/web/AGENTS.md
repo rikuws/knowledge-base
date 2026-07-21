@@ -8,7 +8,7 @@ UI unless the request explicitly calls for a new design direction.
 
 The API is the source of truth for projects, sources, documents, search, answers,
 citations, feedback, and synchronization state. Keep transport normalization in
-`contracts.js` and HTTP behavior in `api-client.js`; components should consume
+`contracts.ts` and HTTP behavior in `api-client.ts`; components should consume
 the normalized UI model rather than reinterpret backend payloads independently.
 
 Do not add sample documents, invented answers, or a fixture workspace to
@@ -50,10 +50,10 @@ reduced-motion preferences and pair status color with text or an icon.
 
 ## Implementation conventions
 
-- Keep route parsing and URL creation in `router.js`; important documents,
+- Keep route parsing and URL creation in `router.ts`; important documents,
   answers, projects, scopes, and view modes remain addressable.
-- Keep reusable knowledge transformations in `knowledge-utils.js` and source
-  link handling in `source-locator.js`.
+- Keep reusable knowledge transformations in `knowledge-utils.ts` and source
+  link handling in `source-locator.ts`.
 - Prefer small, explicit components over adding another state-management layer.
 - Preserve abort handling for route requests and avoid updating state after a
   request is cancelled.
@@ -66,10 +66,20 @@ reduced-motion preferences and pair status color with text or an icon.
 From the repository root:
 
 ```sh
+npm run web:typecheck
 npm run web:test
+npm run web:test:coverage
+npm run web:test:e2e
 npm run web:build
 npm --prefix apps/web audit --audit-level=high
 ```
+
+The application and tests are strict TypeScript, and the typecheck rejects
+JavaScript-family files from source and public application paths. Keep the
+transport contract checked because it narrows untrusted API payloads. Coverage
+thresholds are enforced in CI. Playwright smoke tests may mock the API at the
+browser network boundary, but those fixtures must remain under `e2e/` and must
+never enter production modules.
 
 For an end-to-end visual check, start the backend in memory mode and the Vite
 development server in separate shells:

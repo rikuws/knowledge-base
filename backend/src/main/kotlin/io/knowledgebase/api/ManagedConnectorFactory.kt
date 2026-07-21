@@ -18,6 +18,8 @@ import io.knowledgebase.connectors.slack.SlackApiTransport
 import io.knowledgebase.connectors.slack.SlackApiTransportConfig
 import io.knowledgebase.connectors.slack.SlackConnector
 import io.knowledgebase.connectors.slack.SlackConnectorConfig
+import io.knowledgebase.connectors.slack.ExtractiveSlackThreadDistiller
+import io.knowledgebase.connectors.slack.SlackThreadDistiller
 import io.ktor.client.HttpClient
 
 data class ManagedSlackConnectorConfig(
@@ -50,6 +52,9 @@ interface ManagedConnectorFactory {
 class EnvironmentManagedConnectorFactory(
     private val client: HttpClient,
     private val secrets: SecretProvider = EnvironmentSecretProvider(),
+    private val slackThreadDistiller: SlackThreadDistiller = ExtractiveSlackThreadDistiller(),
+    private val slackDistillationGeneration: String = "extractive-v1",
+    private val slackRetryFallbackDistillation: Boolean = false,
 ) : ManagedConnectorFactory {
     override fun slack(config: ManagedSlackConnectorConfig): SourceConnector = SlackConnector(
         config = config.connector,
@@ -58,6 +63,9 @@ class EnvironmentManagedConnectorFactory(
             authorization = BearerSecretAuthorization(secrets, config.tokenSecretReference),
             config = SlackApiTransportConfig(apiBaseUrl = config.apiBaseUrl),
         ),
+        threadDistiller = slackThreadDistiller,
+        distillationGeneration = slackDistillationGeneration,
+        retryFallbackDistillation = slackRetryFallbackDistillation,
     )
 
     override fun confluence(config: ManagedConfluenceConnectorConfig): SourceConnector = ConfluenceConnector(

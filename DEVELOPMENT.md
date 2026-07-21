@@ -127,13 +127,13 @@ KNOWLEDGE_REQUIRE_PRINCIPAL=false
 KNOWLEDGE_COPILOT_CLI_ENABLED=true
 KNOWLEDGE_COPILOT_COMMAND=copilot
 KNOWLEDGE_COPILOT_MODEL=gpt-5.5
-KNOWLEDGE_COPILOT_REASONING_EFFORT=high
+KNOWLEDGE_COPILOT_REASONING_EFFORT=xhigh
 KNOWLEDGE_COPILOT_TIMEOUT_SECONDS=300
 ```
 
 The backend refuses to enable this mode unless `KNOWLEDGE_BIND_HOST=127.0.0.1` and `KNOWLEDGE_REQUIRE_PRINCIPAL=false`; Vite uses the same bind setting. Requests may omit identity headers or send only the exact `X-Knowledge-Principal: local-user` used by the curl examples; service, group, role, and alternate-user selection is rejected. This demo path sends the permission-filtered question and evidence over standard input to the local executable, which calls remote GitHub Copilot inference and retains session data locally under the backend OS user's Copilot account. The backend runs the CLI from a private empty temporary directory and disables CLI tools, custom instructions, built-in MCP, remote export, and auto-update. Citation validation and deterministic synthesis fallback remain active, and the answer UI displays a warning if deterministic fallback was needed. Only one CLI completion runs at a time; an overlapping request falls back immediately instead of forming an unbounded queue.
 
-This is not a production API integration. It overrides answer synthesis for both Ask and Page creation only. Granite embeddings remain local; a separately configured OpenAI-compatible provider may still rerank permission-filtered candidates. Leave `KNOWLEDGE_COPILOT_CLI_ENABLED=false` for shared or production environments.
+This is not a production API integration. It overrides answer synthesis for both Ask and Page creation and performs bounded Slack thread distillation. Granite embeddings remain local and reranking stays heuristic; startup rejects a simultaneously configured OpenAI-compatible chat provider. Leave `KNOWLEDGE_COPILOT_CLI_ENABLED=false` for shared or production environments.
 
 ## Fast memory-mode loop
 
@@ -157,6 +157,7 @@ Run a focused suite while iterating:
 ```sh
 npm run dev-stack:test
 npm run backend:test
+npm run web:typecheck
 npm run web:test
 npm run indexer:test
 ```
@@ -178,10 +179,22 @@ The equivalent component commands are:
 ```sh
 ./gradlew :backend:test
 ./gradlew :backend:build
+npm --prefix apps/web run typecheck
 npm --prefix apps/web test
+npm --prefix apps/web run test:coverage
+npm --prefix apps/web run test:e2e
 npm --prefix apps/web run build
 .venv-indexer/bin/python -m pytest indexer/tests
 ```
+
+The web application and its tests are strict TypeScript. Type checking also
+rejects JavaScript-family source files under `apps/web/src` and
+`apps/web/public`, as well as a legacy `vite.config.mjs`, so CI cannot silently
+reintroduce an unchecked application path. Coverage runs enforce the checked-in
+thresholds in `apps/web/vite.config.ts`. Browser smoke tests build and serve the
+production bundle, mock API responses only at the browser network boundary, and
+cover navigation, insufficient evidence, offline behavior, and the responsive
+navigation drawer.
 
 ## PostgreSQL schema changes
 

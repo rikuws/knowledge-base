@@ -1,6 +1,7 @@
 package io.knowledgebase.connectors
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.security.MessageDigest
 
 /** A logical source that can be synchronized independently. */
@@ -42,6 +43,9 @@ data class NormalizedDocument(
     val projectIds: Set<String> = emptySet(),
     val title: String,
     val content: String,
+    /** Derived retrieval text used only while chunking; raw source content remains authoritative. */
+    @Transient
+    val semanticContent: String? = null,
     val kind: NormalizedDocumentKind,
     val mimeType: String? = null,
     val language: String? = null,

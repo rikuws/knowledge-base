@@ -99,14 +99,14 @@ data class EmbeddingSettings(
  * Temporary, single-user answer-synthesis provider for local demos.
  *
  * The executable is deliberately modeled separately from [AiSettings]: Copilot
- * supplies chat completion only, while prose embeddings and reranking keep their
- * normal local or OpenAI-compatible providers.
+ * supplies chat completion only, while embeddings remain on their independent
+ * local provider and reranking stays deterministic.
  */
 data class CopilotCliSettings(
     val enabled: Boolean = false,
     val executable: String = "copilot",
     val model: String = "gpt-5.5",
-    val reasoningEffort: String = "high",
+    val reasoningEffort: String = "xhigh",
     val timeout: Duration = Duration.ofMinutes(5),
 ) {
     init {
@@ -176,6 +176,9 @@ data class AppSettings(
         }
         require(!copilotCli.enabled || bindHost == COPILOT_DEMO_BIND_HOST) {
             "Copilot CLI synthesis requires KNOWLEDGE_BIND_HOST=127.0.0.1"
+        }
+        require(!copilotCli.enabled || !ai.configured) {
+            "Copilot CLI demo cannot be combined with the hosted chat provider"
         }
         require(syncConcurrency in 1..MAX_SYNC_CONCURRENCY) {
             "Sync concurrency must be between 1 and $MAX_SYNC_CONCURRENCY"
@@ -487,7 +490,7 @@ internal fun copilotCliSettingsFrom(environment: Map<String, String>): CopilotCl
             ?.trim()
             ?.lowercase()
             ?.takeIf(String::isNotEmpty)
-            ?: "high",
+            ?: "xhigh",
         timeout = Duration.ofSeconds(timeoutSeconds),
     )
 }

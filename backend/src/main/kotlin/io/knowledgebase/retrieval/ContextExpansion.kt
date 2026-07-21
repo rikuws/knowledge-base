@@ -1,6 +1,7 @@
 package io.knowledgebase.retrieval
 
 import io.knowledgebase.model.KnowledgeChunk
+import io.knowledgebase.model.isSourceBackedEvidence
 import io.knowledgebase.security.AccessControl
 import io.knowledgebase.security.DefaultAccessControl
 import io.knowledgebase.security.Permission
@@ -32,6 +33,9 @@ class NeighborContextExpander(
         require(radius in 0..5) { "Context expansion radius must be between zero and five" }
         val record = candidate.evidence
         val primary = record.chunk
+        require(primary.isSourceBackedEvidence()) {
+            "Context expansion requires source-backed primary evidence"
+        }
         val neighbors = if (provider == null || radius == 0) {
             emptyList()
         } else {
@@ -39,6 +43,7 @@ class NeighborContextExpander(
                 .asSequence()
                 .filter { it.documentId == primary.documentId }
                 .filter { abs(it.ordinal - primary.ordinal) <= radius }
+                .filter(KnowledgeChunk::isSourceBackedEvidence)
                 .filter { canRead(it, candidate, principal) }
                 .distinctBy(KnowledgeChunk::id)
                 .toList()

@@ -10,7 +10,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "check:typescript-sources": "! find src public -type f \\( -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs' \\) -print -quit | grep -q . && test ! -f vite.config.mjs",
+    "check:typescript-safety": "sh scripts/check-typescript-safety.sh",
+    "typecheck": "npm run check:typescript-sources && npm run check:typescript-safety && tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
@@ -24,7 +29,13 @@
     "vite": "6.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "22.20.1",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitest/coverage-v8": "4.1.10",
     "jsdom": "26.1.0",
+    "typescript": "7.0.2",
     "vitest": "4.1.10"
   }
 }

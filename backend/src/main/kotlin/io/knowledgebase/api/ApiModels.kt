@@ -140,7 +140,7 @@ data class AskApiRequest(
 data class CreatePageRequest(
     val question: String,
     val scope: KnowledgeScopeView = KnowledgeScopeView(),
-    val detail: AnswerDetail = AnswerDetail.BALANCED,
+    val detail: AnswerDetail = AnswerDetail.PAGE,
 )
 
 @Serializable

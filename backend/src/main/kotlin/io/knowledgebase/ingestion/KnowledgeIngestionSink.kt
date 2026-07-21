@@ -10,6 +10,8 @@ import io.knowledgebase.ingestion.ConnectorBatchSink
 import io.knowledgebase.model.KnowledgeSource
 import io.knowledgebase.model.SourceStatus
 import io.knowledgebase.model.SourceType
+import io.knowledgebase.model.isSemanticIndexable
+import io.knowledgebase.model.validateEvidenceProjectionAnchors
 import io.knowledgebase.security.AccessPolicy
 import io.knowledgebase.security.systemMaintenancePrincipal
 import io.knowledgebase.storage.KnowledgeRepository
@@ -49,13 +51,23 @@ class KnowledgeIngestionSink(
         validateBatch(batch, source)
         val documents = batch.documents.map { it.toKnowledgeDocument(source) }
         val unembeddedChunks = documents.flatMap { document -> chunker.chunk(document, chunkingOptions) }
-        val embeddings = unembeddedChunks
+        validateEvidenceProjectionAnchors(unembeddedChunks)
+        val semanticChunks = unembeddedChunks.filter { it.isSemanticIndexable() }
+        val embeddings = semanticChunks
             .chunked(EMBEDDING_BATCH_SIZE)
             .flatMap { batch -> embeddingModel.embedDocuments(batch.map { it.contextualText }) }
-        check(embeddings.size == unembeddedChunks.size) {
-            "Embedding model returned ${embeddings.size} vectors for ${unembeddedChunks.size} chunks"
+        check(embeddings.size == semanticChunks.size) {
+            "Embedding model returned ${embeddings.size} vectors for ${semanticChunks.size} semantic chunks"
         }
-        val chunks = unembeddedChunks.zip(embeddings) { chunk, embedding ->
+        val embeddingIterator = embeddings.iterator()
+        val chunks = unembeddedChunks.map { chunk ->
+            if (!chunk.isSemanticIndexable()) {
+                return@map chunk.copy(
+                    embedding = null,
+                    metadata = chunk.metadata - EMBEDDING_METADATA_KEYS,
+                )
+            }
+            val embedding = embeddingIterator.next()
             check(
                 embedding.model == embeddingModel.name &&
                     embedding.generation == embeddingModel.generation &&
@@ -151,5 +163,13 @@ class KnowledgeIngestionSink(
         const val EMBEDDING_DIMENSIONS_METADATA = "embeddingDimensions"
         const val EMBEDDING_INPUT_TYPE_METADATA = "embeddingInputType"
         const val EMBEDDING_INPUT_CONTRACT_METADATA = "embeddingInputContract"
+        val EMBEDDING_METADATA_KEYS = setOf(
+            EMBEDDING_MODEL_METADATA,
+            EMBEDDING_REVISION_METADATA,
+            EMBEDDING_GENERATION_METADATA,
+            EMBEDDING_DIMENSIONS_METADATA,
+            EMBEDDING_INPUT_TYPE_METADATA,
+            EMBEDDING_INPUT_CONTRACT_METADATA,
+        )
     }
 }

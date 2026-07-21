@@ -13,6 +13,9 @@ import io.knowledgebase.connectors.jira.JiraConnectorConfig
 import io.knowledgebase.connectors.requireSecureConnectorUrl
 import io.knowledgebase.connectors.repository.requireAllowedRepositoryRoot
 import io.knowledgebase.connectors.slack.SlackApiTransportConfig
+import io.knowledgebase.connectors.slack.ChatModelSlackThreadDistiller
+import io.knowledgebase.connectors.slack.ExtractiveSlackThreadDistiller
+import io.knowledgebase.connectors.slack.ResilientSlackThreadDistiller
 import io.knowledgebase.connectors.slack.SlackConnectorConfig
 import io.knowledgebase.model.Authority
 import io.knowledgebase.model.KnowledgeSource
@@ -35,11 +38,33 @@ import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Instant
 
+private fun defaultManagedConnectorFactory(runtime: KnowledgeRuntime): ManagedConnectorFactory {
+    if (!runtime.settings.copilotCli.enabled) {
+        return EnvironmentManagedConnectorFactory(runtime.connectorHttpClient)
+    }
+    val model = requireNotNull(runtime.synthesisModel) {
+        "Copilot CLI must provide the Slack distillation model when enabled"
+    }
+    val identity = MessageDigest.getInstance("SHA-256")
+        .digest(
+            "${runtime.settings.copilotCli.model}\u0000${runtime.settings.copilotCli.reasoningEffort}"
+                .toByteArray(Charsets.UTF_8),
+        )
+        .joinToString("") { byte -> "%02x".format(byte) }
+        .take(20)
+    return EnvironmentManagedConnectorFactory(
+        client = runtime.connectorHttpClient,
+        slackThreadDistiller = ResilientSlackThreadDistiller(ChatModelSlackThreadDistiller(model)),
+        slackDistillationGeneration = "copilot-cli-$identity-v1",
+        slackRetryFallbackDistillation = true,
+    )
+}
+
 class SourceService(
     private val runtime: KnowledgeRuntime,
     private val repository: KnowledgeRepository = runtime.repository,
     private val accessControl: DefaultAccessControl = DefaultAccessControl(),
-    private val connectorFactory: ManagedConnectorFactory = EnvironmentManagedConnectorFactory(runtime.connectorHttpClient),
+    private val connectorFactory: ManagedConnectorFactory = defaultManagedConnectorFactory(runtime),
 ) {
     private val maintenancePrincipal = systemMaintenancePrincipal("source-service")
 

@@ -68,18 +68,18 @@ startup on malformed or out-of-range values. Keep document batches tolerant of
 local accelerator/CPU latency without giving interactive queries the same long
 deadline.
 
-The demo-only Copilot CLI synthesis mode has these settings:
+The demo-only Copilot CLI inference mode has these settings:
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `KNOWLEDGE_BIND_HOST` | `127.0.0.1` | Shared Ktor/Vite bind host; Copilot mode requires this exact loopback address. |
-| `KNOWLEDGE_COPILOT_CLI_ENABLED` | `false` | Enables Copilot CLI for answer synthesis only. A local demo `.env` may set it to `true`. |
+| `KNOWLEDGE_COPILOT_CLI_ENABLED` | `false` | Enables Copilot CLI for answer synthesis and Slack thread distillation. A local demo `.env` may set it to `true`. |
 | `KNOWLEDGE_COPILOT_COMMAND` | `copilot` | Local sanctioned Copilot CLI executable. |
 | `KNOWLEDGE_COPILOT_MODEL` | `gpt-5.5` | Model requested from GitHub Copilot. |
-| `KNOWLEDGE_COPILOT_REASONING_EFFORT` | `high` | Requested reasoning effort. |
+| `KNOWLEDGE_COPILOT_REASONING_EFFORT` | `xhigh` | Requested reasoning effort. |
 | `KNOWLEDGE_COPILOT_TIMEOUT_SECONDS` | `300` | Maximum synthesis-process runtime. |
 
-Enable this only for a loopback, single-user demonstration with `KNOWLEDGE_BIND_HOST=127.0.0.1` and `KNOWLEDGE_REQUIRE_PRINCIPAL=false`. Startup rejects any other bind. Requests may omit identity headers or use the exact fixed `X-Knowledge-Principal: local-user`; service, group, role, and alternate-user selection is rejected. Malformed enable/timeout values fail startup instead of silently changing provider behavior. Install and authenticate the sanctioned CLI as the backend OS user before startup. This is not a production API integration.
+Enable this only for a loopback, single-user demonstration with `KNOWLEDGE_BIND_HOST=127.0.0.1`, `KNOWLEDGE_REQUIRE_PRINCIPAL=false`, and a blank `KNOWLEDGE_AI_API_KEY`. Startup rejects any other bind or a simultaneously configured generic hosted chat provider. Requests may omit identity headers or use the exact fixed `X-Knowledge-Principal: local-user`; service, group, role, and alternate-user selection is rejected. Malformed enable/timeout values fail startup instead of silently changing provider behavior. Install and authenticate the sanctioned CLI as the backend OS user before startup. This is not a production API integration.
 
 Two database URL formats are intentional:
 
@@ -171,11 +171,13 @@ The web application falls back to a truthful empty, read-only state when Ktor is
 ### Web branding
 
 The web shell reads deployment branding from
-`apps/web/public/brand-config.js`. Vite copies this file into the built web root
-without bundling it, so a deployment can replace the file after `npm run build`
-without recompiling React. The checked-in configuration uses the Fintraffic
-title, official mark, and published brand, interaction, neutral, and semantic
-color scales.
+`apps/web/public/brand-config.json`. Vite copies this file into the built web
+root without bundling it, so a deployment can replace the file after
+`npm run build` without recompiling React. The TypeScript entry point fetches
+and validates the JSON before rendering; an unavailable or invalid file falls
+back to the checked-in Fintraffic identity. The checked-in configuration uses
+the Fintraffic title, official mark, and published brand, interaction, neutral,
+and semantic color scales.
 
 `title`, `documentTitle`, `logoSrc`, `faviconSrc`, and `showWorkspaceName`
 control the visible identity. The `colors` object maps company colors onto
@@ -226,7 +228,9 @@ PostgreSQL persists every state transition in `sync_runs`. A succeeded run's `do
 
 The background runner is an in-process scheduler, not a distributed queue. Duplicate requests for a queued/running source coalesce to the existing run. At most `KNOWLEDGE_SYNC_CONCURRENCY` distinct sources execute at once (default two, allowed range 1–32), and each run is stopped after `KNOWLEDGE_SYNC_RUN_TIMEOUT_SECONDS` (default 3,600, allowed range 60–86,400). A one-shot worker watchdog firing first is reported as `cocoindex_process` / `worker_timeout`; an overall source-run deadline is reported as `sync_runner` / `sync.run.timeout`. It has no cross-replica lock, durable job payload, automatic run replay, or periodic trigger. Operate one active backend source-sync scheduler. If reads are scaled separately, route all source creation/access/sync operations to that single active instance. An external authenticated scheduler may call the narrow sync endpoint for periodic refresh and must poll the returned run; same-process overlap coalesces, while multiple schedulers remain unsupported.
 
-Create explicit Slack channel sources after provisioning the referenced token in the backend environment:
+For Slack, create a dedicated internal app with a bot token. Grant only the read scopes needed for the selected public/private channel types (`channels:read`, `channels:history`, `groups:read`, `groups:history`, and `reactions:read` for the supported set), then invite that bot to each channel before source creation. Do not use a personal user token, request posting/DM/file scopes, or configure an app-level token. Shared and externally shared Slack Connect channels are rejected. The current implementation is a bounded pull/full-reconciliation demo and never opens Socket Mode.
+
+Do not put a real Slack credential in a request, source record, repository file, or chat transcript. Provision it only in the backend's secret environment, allowlist its variable name, and create explicit Slack channel sources using that reference:
 
 ```sh
 curl --request POST http://localhost:8080/api/sources/slack \
@@ -392,13 +396,13 @@ generation, restart or reconfigure every application/sidecar instance to use a
 matching query model before serving semantic requests; activation alone does not
 change an already running model process.
 
-## Answer synthesis and AI provider behavior
+## Answer synthesis, Slack distillation, and AI provider behavior
 
 The system is fully runnable without external AI variables: the pinned Granite
-runtime handles embeddings locally, reranking falls back to heuristics, and
-answers are extractive unless Copilot CLI synthesis is enabled. If the optional
-OpenAI-compatible chat/reranking endpoint becomes unavailable after it has been
-configured:
+runtime handles embeddings locally, reranking falls back to heuristics, answers
+are extractive, and Slack thread projections use deterministic extraction unless
+Copilot CLI inference is enabled. If the optional OpenAI-compatible
+chat/reranking endpoint becomes unavailable after it has been configured:
 
 - model reranking falls back to heuristic scores;
 - model answer synthesis falls back to extractive synthesis when Copilot CLI synthesis is disabled; enabled Copilot synthesis is independent of this endpoint;
@@ -410,12 +414,15 @@ commit its missing vectors, and prose/code semantic channels report degraded
 coverage while lexical retrieval remains available. Restarting the service and
 backend resumes the shadow prose backfill from persisted rows.
 
-When enabled, the Copilot CLI overrides OpenAI-compatible answer synthesis only.
-A separately configured OpenAI-compatible provider may still rerank
-permission-filtered candidates; Granite embedding is independent and remains
-local. Ask and Page creation share this synthesis path.
+When enabled, the Copilot CLI supplies answer synthesis and structured Slack
+thread distillation. Startup rejects a simultaneously configured
+OpenAI-compatible chat provider, so reranking remains heuristic and Copilot is
+the only remote inference path. Granite embedding is independent and remains
+local. Ask and Page creation share the answer-synthesis path.
 
 For each synthesis, the backend writes the permission-filtered question and expanded evidence to the CLI's standard input. The bounded invocation runs from a private empty temporary directory, requests the configured model and reasoning effort, and disables CLI tools, custom instructions, built-in MCP, remote export, and auto-update. Although the executable runs locally, it calls remote GitHub Copilot inference, and the CLI retains session data locally under the backend OS user's Copilot account. The normal citation validator rejects unsupported output, and a CLI failure, timeout, overlap with an active completion, or invalid citation output falls back to deterministic extractive synthesis with a warning. Cancellation and timeout terminate the process tree with bounded cleanup.
+
+For Slack distillation, the same CLI receives a bounded thread from the one explicitly allowlisted channel and must return only the validated question, summary, resolution, systems, and code-reference schema. The canonical transcript remains the lexical and cited source; only the structured projection and qualifying consecutive-author bursts enter prose-semantic indexing. Invalid output, timeout, or CLI unavailability selects the deterministic extractive distiller and records a content-free run warning. This disclosure happens during source synchronization, not during a later user's Ask request, so approve the Copilot account's remote data handling for every selected channel before the first real sync.
 
 ## Build and package
 
@@ -491,6 +498,6 @@ Failed synchronization logs expose only an opaque run identifier, the exception 
 - PostgreSQL sync-run history has no automatic pruning or retention policy; size and archive it as operational data.
 - The CocoIndex CLI requires direct PostgreSQL access and local access to the canonical repository path. The HTTP service serves embeddings and semantic search only—never indexing—and must remain private and token-protected outside loopback.
 - PostgreSQL mode is required for code indexing, durable sync history, durable answers/Pages/checkpoints, and durable audit events. Memory mode loses all state on restart; repository sources index Markdown but do not delegate code indexing, while external connector evidence and checkpoints remain ephemeral.
-- Slack, Confluence, and Jira are inert until exact channel/space/project, secret-reference, host, identity, Knowledge project, and source-reader mappings are configured. Restricted Confluence pages, Jira issues, and Jira comments fail closed; broader upstream membership translation is not automatic.
-- External inference is optional. The OpenAI-compatible provider receives only permission-filtered candidates/evidence for configured reranking or synthesis; Granite embeddings stay local. The demo-only Copilot CLI sends only the permission-filtered question and evidence for synthesis and must not be used as a shared or production integration.
+- Slack, Confluence, and Jira are inert until exact channel/space/project, secret-reference, host, identity, Knowledge project, and source-reader mappings are configured. Slack currently performs bounded pull/full reconciliation and is not a Socket Mode or real-time integration. Restricted Confluence pages, Jira issues, and Jira comments fail closed; broader upstream membership translation is not automatic.
+- External inference is optional. The OpenAI-compatible provider receives only permission-filtered candidates/evidence for configured reranking or synthesis; Granite embeddings stay local. The demo-only Copilot CLI sends the permission-filtered question/evidence for synthesis and, during Slack synchronization, bounded content from the explicit channel allowlist for search-only distillation. It must not be used as a shared or production integration.
 - Per-run status/history and request logs are not production monitoring. Aggregate metrics, tracing, alerting, rate limiting, audit retention/export, and restore automation remain operator work.

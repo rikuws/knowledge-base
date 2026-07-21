@@ -6,6 +6,10 @@ import io.knowledgebase.model.KnowledgeDocument
 import io.knowledgebase.model.KnowledgeProject
 import io.knowledgebase.model.KnowledgeSource
 import io.knowledgebase.model.SearchFilters
+import io.knowledgebase.model.evidenceAnchorChunkId
+import io.knowledgebase.model.isSemanticIndexable
+import io.knowledgebase.model.isSourceBackedEvidence
+import io.knowledgebase.model.validateEvidenceProjectionAnchors
 import io.knowledgebase.security.DefaultAccessControl
 import io.knowledgebase.security.Permission
 import io.knowledgebase.security.RequestPrincipal
@@ -101,6 +105,7 @@ class InMemoryKnowledgeRepository(
         require(limit in 1..MAX_RETRIEVAL_CANDIDATES) { "Retrieval limit is out of range" }
         return mutex.withLock {
             filteredEvidence(filters, principal)
+                .filter { evidence -> evidence.chunk.isSourceBackedEvidence() }
                 .mapNotNull { evidence ->
                     lexicalScore(query, evidence.chunk)
                         .takeIf { it > 0.0 }
@@ -124,16 +129,27 @@ class InMemoryKnowledgeRepository(
         }
         require(limit in 1..MAX_RETRIEVAL_CANDIDATES) { "Retrieval limit is out of range" }
         return mutex.withLock {
-            filteredEvidence(filters, principal)
+            val readableEvidence = filteredEvidence(filters, principal).toList()
+            val readableById = readableEvidence.associateBy { it.chunk.id }
+            readableEvidence.asSequence()
+                .filter { evidence -> evidence.chunk.isSemanticIndexable() }
                 .filter { evidence ->
                     generation == null || evidence.chunk.metadata["embeddingGeneration"] == generation
                 }
                 .mapNotNull { evidence ->
                     evidence.chunk.embedding
                         ?.takeIf { it.size == queryEmbedding.size }
-                        ?.let { ScoredEvidenceRecord(evidence, cosineSimilarity(queryEmbedding, it)) }
+                        ?.let { embedding ->
+                            val anchoredEvidence = evidence.sourceBackedAnchor(readableById)
+                                ?: return@mapNotNull null
+                            ScoredEvidenceRecord(
+                                anchoredEvidence,
+                                cosineSimilarity(queryEmbedding, embedding),
+                            )
+                        }
                 }
                 .sortedByDescending(ScoredEvidenceRecord::score)
+                .distinctBy { it.evidence.chunk.id }
                 .take(limit)
                 .toList()
         }
@@ -150,6 +166,7 @@ class InMemoryKnowledgeRepository(
         return mutex.withLock {
             val requested = chunkIds.toSet()
             val byId = filteredEvidence(filters, principal)
+                .filter { it.chunk.isSourceBackedEvidence() }
                 .filter { it.chunk.id in requested }
                 .associateBy { it.chunk.id }
             chunkIds.distinct().mapNotNull(byId::get)
@@ -169,6 +186,7 @@ class InMemoryKnowledgeRepository(
             if (document.id in tombstones || !isReadable(document, principal)) return@withLock emptyList()
             chunks.values.asSequence()
                 .filter { it.documentId == documentId && it.ordinal in (ordinal - radius)..(ordinal + radius) }
+                .filter(KnowledgeChunk::isSourceBackedEvidence)
                 .filter { isReadable(source, document, it, principal) }
                 .sortedBy { it.ordinal }
                 .map { EvidenceRecord(source, document, it) }
@@ -298,7 +316,13 @@ class InMemoryKnowledgeRepository(
         if (documentIds.isNotEmpty()) {
             this.chunks.entries.removeIf { (_, chunk) -> chunk.documentId in documentIds }
         }
-        chunks.forEach { this.chunks[it.id] = it }
+        chunks.forEach { chunk ->
+            this.chunks[chunk.id] = if (chunk.isSemanticIndexable()) {
+                chunk
+            } else {
+                chunk.copy(embedding = null)
+            }
+        }
     }
 
     private fun tombstoneDocumentsLocked(sourceId: String, documentIds: Set<String>) {
@@ -322,6 +346,7 @@ class InMemoryKnowledgeRepository(
         require(chunks.map { it.documentId to it.ordinal }.distinct().size == chunks.size) {
             "A chunk batch may not contain duplicate document ordinals"
         }
+        validateEvidenceProjectionAnchors(chunks)
     }
 
     private fun validateEmbeddingGeneration(
@@ -329,7 +354,11 @@ class InMemoryKnowledgeRepository(
         generation: String?,
     ) {
         if (generation == null) return
-        require(chunks.all { it.metadata["embeddingGeneration"] == generation }) {
+        val semanticChunks = chunks.filter(KnowledgeChunk::isSemanticIndexable)
+        require(semanticChunks.all { it.embedding != null }) {
+            "Configured prose ingestion requires an embedding for every semantic-indexable chunk"
+        }
+        require(semanticChunks.all { it.metadata["embeddingGeneration"] == generation }) {
             "Chunk embedding metadata does not match the requested generation"
         }
     }
@@ -436,6 +465,18 @@ class InMemoryKnowledgeRepository(
                 EvidenceRecord(source, document, chunk)
             }
             .filter { it.matches(filters) }
+    }
+
+    private fun EvidenceRecord.sourceBackedAnchor(
+        readableById: Map<String, EvidenceRecord>,
+    ): EvidenceRecord? {
+        if (chunk.isSourceBackedEvidence()) return this
+        val anchor = chunk.evidenceAnchorChunkId()?.let(readableById::get) ?: return null
+        return anchor.takeIf {
+            it.chunk.isSourceBackedEvidence() &&
+                it.chunk.documentId == chunk.documentId &&
+                it.chunk.sourceId == chunk.sourceId
+        }
     }
 
     private fun lexicalScore(query: String, chunk: KnowledgeChunk): Double {

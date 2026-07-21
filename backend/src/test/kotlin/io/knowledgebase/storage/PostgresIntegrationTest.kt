@@ -5,10 +5,13 @@ import io.knowledgebase.ai.EmbeddingModel
 import io.knowledgebase.ai.EmbeddingVector
 import io.knowledgebase.model.Authority
 import io.knowledgebase.model.DocumentKind
+import io.knowledgebase.model.EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY
 import io.knowledgebase.model.KnowledgeChunk
 import io.knowledgebase.model.KnowledgeDocument
 import io.knowledgebase.model.KnowledgeProject
 import io.knowledgebase.model.KnowledgeSource
+import io.knowledgebase.model.SOURCE_RANGE_DERIVED
+import io.knowledgebase.model.SOURCE_RANGE_METADATA_KEY
 import io.knowledgebase.model.SearchFilters
 import io.knowledgebase.model.SearchRequest
 import io.knowledgebase.model.SourceType
@@ -51,6 +54,7 @@ class PostgresIntegrationTest {
         val codeDocumentId = "integration-code-$suffix"
         val proseChunkId = "integration-chunk-$suffix"
         val proseNeighborChunkId = "integration-neighbor-$suffix"
+        val proseProjectionChunkId = "integration-projection-$suffix"
         val codeChunkId = "code_integration_$suffix"
         val ownerId = "integration-owner-$suffix"
         val database = Database(testDatabaseSettings())
@@ -103,10 +107,17 @@ class PostgresIntegrationTest {
                 projectIds = setOf(projectId),
                 authority = Authority.OFFICIAL,
                 accessPolicy = sourcePolicy,
+                createdAt = Instant.parse("2026-07-18T09:00:00.123456789Z"),
+                updatedAt = Instant.parse("2026-07-18T09:00:00.123456789Z"),
             )
+            var previousSourceUpdatedAt = integrationSource.createdAt
             Authority.entries.forEach { authority ->
                 repository.upsertSource(integrationSource.copy(authority = authority))
-                assertEquals(authority, assertNotNull(repository.getSource(sourceId, owner)).authority)
+                val persistedSource = assertNotNull(repository.getSource(sourceId, owner))
+                assertEquals(authority, persistedSource.authority)
+                assertTrue(!persistedSource.updatedAt.isBefore(persistedSource.createdAt))
+                assertTrue(!persistedSource.updatedAt.isBefore(previousSourceUpdatedAt))
+                previousSourceUpdatedAt = persistedSource.updatedAt
             }
             repository.upsertSource(integrationSource)
             val syncRuns = PostgresSyncRunStore(database)
@@ -207,9 +218,31 @@ class PostgresIntegrationTest {
                 accessPolicy = AccessPolicy.public(),
                 embedding = embeddingModel.embedDeterministically(neighborProse).values,
             )
+            val projectionText = "NormalizedProjectionSentinel distilled deployment rollback summary."
+            val proseProjectionChunk = KnowledgeChunk(
+                id = proseProjectionChunkId,
+                documentId = proseDocumentId,
+                sourceId = sourceId,
+                projectIds = setOf(projectId),
+                ordinal = 2,
+                content = projectionText,
+                contextualText = projectionText,
+                charStart = 0,
+                charEnd = projectionText.length,
+                tokenCount = 6,
+                metadata = mapOf(
+                    SOURCE_RANGE_METADATA_KEY to SOURCE_RANGE_DERIVED,
+                    EVIDENCE_ANCHOR_CHUNK_ID_METADATA_KEY to proseChunkId,
+                ),
+                authority = Authority.AUTHORITATIVE,
+                accessPolicy = AccessPolicy.public(),
+                // Match the anchor vector exactly so the semantic result proves
+                // duplicate projections collapse to one source-backed score.
+                embedding = embeddingModel.embedDeterministically(contextualProse).values,
+            )
             repository.upsertDocuments(
                 listOf(proseDocument, codeDocument),
-                listOf(proseChunk, proseNeighborChunk),
+                listOf(proseChunk, proseNeighborChunk, proseProjectionChunk),
             )
             insertCodeChunk(database.dataSource.connection, codeChunkId, sourceId, codeDocumentId, code)
 
@@ -348,6 +381,12 @@ class PostgresIntegrationTest {
                 ).map { it.evidence.chunk.id },
             )
             assertEquals(1, repository.lexicalEvidence("deployment rollback", filters, 1, owner).size)
+            assertTrue(
+                repository.lexicalEvidence("NormalizedProjectionSentinel", filters, 10, owner).isEmpty(),
+            )
+            assertTrue(
+                repository.evidenceByChunkIds(listOf(proseProjectionChunkId), filters, owner).isEmpty(),
+            )
 
             val semantic = RepositorySemanticChannel(repository, embeddingModel).search(search, owner)
             assertEquals(proseChunkId, semantic.candidates.first().evidence.chunk.id)
@@ -355,9 +394,23 @@ class PostgresIntegrationTest {
                 .cosineSimilarity(embeddingModel.embedDeterministically(contextualProse))
             assertEquals(expectedSemanticScore, semantic.candidates.first().nativeScore, absoluteTolerance = 0.001)
             assertTrue(semantic.candidates.first().nativeScore > 0.0)
+            val anchoredSemantic = repository.semanticEvidence(
+                queryEmbedding = embeddingModel.embedDeterministically(contextualProse).values,
+                filters = filters,
+                limit = 10,
+                principal = owner,
+            ).filter { it.evidence.chunk.id == proseChunkId }
+            assertEquals(1, anchoredSemantic.size)
+            assertEquals(prose, anchoredSemantic.single().evidence.chunk.content)
+            assertEquals(1.0, anchoredSemantic.single().score, absoluteTolerance = 0.001)
             assertEquals(
                 listOf(proseChunkId, proseNeighborChunkId),
                 repository.neighbors(proseDocumentId, ordinal = 0, radius = 1, principal = owner)
+                    .map { it.chunk.id },
+            )
+            assertEquals(
+                listOf(proseChunkId, proseNeighborChunkId),
+                repository.neighbors(proseDocumentId, ordinal = 0, radius = 5, principal = owner)
                     .map { it.chunk.id },
             )
 

@@ -101,25 +101,32 @@ Kotlin sends the search sidecar only a non-empty list of source IDs already read
 
 ## Slack
 
-The Slack connector and pull-based Web API transport are wired through `POST /api/sources/slack`. The request supplies a workspace identity, one to 100 explicit channel IDs, project IDs, an optional workspace URL, the reader mapping, and the name of an environment variable containing the bot token. The credential value itself never enters the request or database. Discovery must return every selected channel before any source is created; each channel becomes a separately permissioned source and receives its own queued initial run.
+The Slack connector follows the thread-first separation described in [Cerebras's knowledge-base write-up](https://www.cerebras.ai/blog/how-we-built-our-knowledge-base), while retaining this repository's stricter source, ACL, citation, and checkpoint boundaries. `POST /api/sources/slack` accepts a workspace identity, one to 100 explicit channel IDs, project IDs, an optional workspace URL, the reader mapping, and the name of an environment variable containing a bot token. The credential value never enters the request or database. Discovery must resolve every requested channel before any source is created. One channel becomes one independently permissioned Knowledge Base source and receives its own queued initial run.
 
-The connector models one non-archived channel as one source. A configured channel allowlist narrows discovery. During incremental ingestion it:
+Use a dedicated internal Slack app and its bot token, not a personal user token. Invite the bot only to the explicitly selected channels. The connector accepts non-archived public or private channels only when the bot is a member; shared and externally shared Slack Connect channels are rejected. An empty or implicit workspace-wide allowlist is rejected. A minimal read-only installation normally needs `channels:read`, `channels:history`, `groups:read`, `groups:history`, and `reactions:read`; it does not need posting, direct-message, or file scopes. The backend preserves stable author IDs and does not require profile lookup for evidence identity.
 
-1. reads channel events after an opaque cursor with a bounded lookback;
-2. deduplicates Slack event retries by event ID;
-3. identifies every affected root thread;
-4. refetches each complete current thread, including the root;
-5. normalizes the thread to a stable Markdown transcript and permalink;
-6. upserts changed thread documents and tombstones deleted threads;
-7. advances the high-water cursor only after commit.
+The current demo transport is deliberately pull-based and performs a bounded full reconciliation on every run. It does **not** open a Socket Mode connection or subscribe to Events API deliveries. Each run:
 
-Refetching the complete thread means edits and deleted messages converge instead of leaving stale fragments. Searchable truth remains the current source transcript; the connector does not invent a separate synthesized Slack record.
+1. verifies with `auth.test` that the resolved credential is a bot (not a personal user token) in the configured workspace;
+2. pages the complete current history of the one allowlisted channel;
+3. deduplicates history deliveries and resolves their stable root timestamps;
+4. uses the history snapshot for an unthreaded root or refetches the complete current thread, including its root;
+5. rejects cross-channel, cross-thread, malformed, or over-limit responses rather than publishing a partial snapshot;
+6. upserts changed thread and high-signal burst documents and tombstones records no longer present;
+7. advances the complete checkpoint only after the evidence batch commits.
 
-`SlackApiTransport` uses `conversations.list`, `conversations.history`, and `conversations.replies` behind an `HttpAuthorizationProvider`. Connect it with `EnvironmentSecretProvider` and a `BearerSecretAuthorization(SecretReference("SLACK_BOT_TOKEN"))`. App-level tokens are not required by the existing pull transport.
+Full reconciliation is more expensive than an event stream, but it lets edits, deleted messages, removed threads, and changed reactions converge without pretending the Web API history cursor is a complete deletion log. Pagination, thread/message size, retry count, request deadlines, and `Retry-After` delays are bounded. `SlackApiTransport` uses `auth.test`, `conversations.list`, `conversations.info`, `conversations.history`, and `conversations.replies` behind an `HttpAuthorizationProvider`; the per-sync `conversations.info` check prevents stale onboarding metadata from bypassing current membership or Slack Connect flags. Rate limits and transient server failures receive bounded retries, while authentication, authorization, invalid bodies, and boundary violations fail closed.
 
-Before enabling Slack, provision a narrowly scoped bot token, choose the exact channel allowlist, and map upstream memberships to trusted request principals/groups at the identity boundary. The route assigns creator-managed ACLs; review those policies before sharing the source. An empty or workspace-wide implicit allowlist is rejected.
+Slack evidence has two deliberately separate representations:
 
-The bot-token reference must appear in `KNOWLEDGE_ALLOWED_CONNECTOR_SECRET_REFERENCES`. Slack Web API traffic is restricted to exact hosts in `KNOWLEDGE_ALLOWED_SLACK_API_HOSTS` (only `slack.com` by default). If `workspaceBaseUrl` is supplied, its exact host must also appear in `KNOWLEDGE_ALLOWED_SLACK_WORKSPACE_HOSTS`; that list is empty by default. The same checks run again from persisted metadata before every later synchronization.
+- the stable raw Markdown thread transcript remains the current source evidence, citation target, and lexical-search input; it is not embedded;
+- a bounded structured projection—question, summary, resolution, systems, and code references—is embedded for semantic discovery, together with consecutive-author bursts that clear a weighted threshold combining corpus rarity (IDF at least 4.0), a 200-character length signal, and reaction support.
+
+The projection and burst selection are search aids, not a second Slack authoring system. Every derived projection carries a validated same-document raw-chunk anchor. Semantic search scores the projection vector, then returns and fuses the raw anchor; projections are excluded from lexical search, direct evidence hydration, neighbor expansion, answer context, and citations. They cannot widen source ACLs, replace the raw transcript, or become uncited model claims. When the loopback Copilot demo is enabled, its sanctioned `gpt-5.5`/`xhigh` CLI performs the structured distillation; otherwise, or when that invocation fails validation, a deterministic extractive distiller is used and the run records a content-free fallback warning. A transient Copilot fallback remains retryable on the next sync even when the raw thread did not change; once a validated projection succeeds, unchanged threads are not sent again. Startup rejects combining Copilot demo mode with the generic hosted chat provider.
+
+Production parity with the Cerebras event architecture is a follow-on change, not a hidden demo capability. The intended design is a durable Socket Mode inbox that stores each bounded envelope before acknowledgement, deduplicates the stable event ID, maps message and reaction events to a root timestamp, coalesces repeated work, and refetches the whole current thread before publication. That design will require a separately managed app-level token and explicit Events API subscriptions. Until the durable inbox exists, do not configure an app-level token and do not describe the connector as real-time.
+
+The bot-token reference must appear in `KNOWLEDGE_ALLOWED_CONNECTOR_SECRET_REFERENCES`. Slack Web API traffic is restricted to exact hosts in `KNOWLEDGE_ALLOWED_SLACK_API_HOSTS` (only `slack.com` by default). If `workspaceBaseUrl` is supplied, its exact host must also appear in `KNOWLEDGE_ALLOWED_SLACK_WORKSPACE_HOSTS`; that list is empty by default. The same checks run again from persisted metadata before every synchronization. Map upstream memberships to trusted request principals/groups at the identity boundary and review the route's creator-managed ACLs before sharing a source.
 
 ## Confluence
 

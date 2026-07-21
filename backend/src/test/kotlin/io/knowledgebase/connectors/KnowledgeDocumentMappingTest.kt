@@ -6,9 +6,12 @@ import io.knowledgebase.model.SourceType
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 class KnowledgeDocumentMappingTest {
     private val source = KnowledgeSource(
@@ -27,6 +30,7 @@ class KnowledgeDocumentMappingTest {
             projectIds = setOf("one"),
             title = "Readme",
             content = "# Readme",
+            semanticContent = "A normalized summary for retrieval.",
             kind = NormalizedDocumentKind.MARKDOWN,
             mimeType = "text/markdown",
             uri = "file:///repository/README.md",
@@ -43,8 +47,11 @@ class KnowledgeDocumentMappingTest {
         assertEquals(setOf("one"), document.projectIds)
         assertEquals(source.authority, document.authority)
         assertEquals(source.accessPolicy, document.accessPolicy)
+        assertEquals(normalized.semanticContent, document.semanticContent)
         assertEquals("person-1", document.metadata["authorIds"])
         assertEquals(Instant.parse("2026-07-18T10:00:00Z"), document.sourceModifiedAt)
+        assertFalse("semanticContent" in Json.encodeToString(normalized))
+        assertFalse("semanticContent" in Json.encodeToString(document))
     }
 
     @Test
