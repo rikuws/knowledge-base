@@ -12,11 +12,11 @@ import { ProductMark } from "./ProductMark.jsx";
 
 export function Sidebar({
   activeSection,
+  brand,
   hasProjects = false,
   isOpen,
   onClose,
   onNavigate,
-  productName,
   runtimeMode,
   sourcesNeedReview = false,
   workspaceName,
@@ -89,10 +89,12 @@ export function Sidebar({
         role={isOpen ? "dialog" : undefined}
       >
         <div className="brand-row">
-          <span className="brand-mark"><ProductMark /></span>
+          <span className="brand-mark">
+            <ProductMark logoSrc={brand.logoSrc} />
+          </span>
           <span className="brand-name">
-            <strong>{productName}</strong>
-            <small>{workspaceName}</small>
+            <strong>{brand.title}</strong>
+            {brand.showWorkspaceName ? <small>{workspaceName}</small> : null}
           </span>
           <button
             aria-label="Close navigation"

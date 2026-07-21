@@ -8,31 +8,43 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: oklch(0.22 0.012 250);
-  background: oklch(0.985 0.002 250);
+  color: var(--ink);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --bg: oklch(0.985 0.002 250);
-  --panel: oklch(1 0 0);
-  --surface: oklch(0.965 0.003 250);
-  --surface-strong: oklch(0.925 0.004 250);
-  --ink: oklch(0.22 0.012 250);
-  --ink-soft: oklch(0.38 0.012 250);
-  --muted: oklch(0.5 0.01 250);
-  --faint: oklch(0.66 0.008 250);
-  --line: oklch(0.86 0.005 250);
-  --line-strong: oklch(0.74 0.008 250);
-  --primary: oklch(0.63 0.11 119);
-  --primary-strong: oklch(0.42 0.09 119);
-  --primary-soft: oklch(0.91 0.065 108);
-  --primary-ink: oklch(0.31 0.07 119);
-  --link: oklch(0.43 0.13 252);
-  --success: oklch(0.54 0.13 142);
-  --success-soft: oklch(0.93 0.05 133);
-  --warning: oklch(0.68 0.14 68);
-  --warning-soft: oklch(0.95 0.055 75);
-  --danger: oklch(0.55 0.18 25);
-  --lavender-line: oklch(0.82 0.045 294);
+  --bg: #f6f6f6;
+  --panel: #ffffff;
+  --surface: #f6f6f6;
+  --surface-strong: #cdcdd7;
+  --ink: #000000;
+  --ink-soft: #2c2c44;
+  --muted: #505064;
+  --faint: #9696aa;
+  --line: #cdcdd7;
+  --line-strong: #9696aa;
+  --primary: #00ffcd;
+  --primary-strong: #0034ac;
+  --primary-soft: #eafff8;
+  --primary-ink: #001c5b;
+  --primary-contrast: #ffffff;
+  --link: #0034ac;
+  --success: #25a794;
+  --success-soft: #eafff8;
+  --success-ink: #005f61;
+  --warning: #eec200;
+  --warning-soft: #fffadb;
+  --warning-ink: #6c3e05;
+  --danger: #b40000;
+  --danger-soft: #fff0ed;
+  --lavender-line: var(--line);
+  --overlay: rgb(0 0 0 / 42%);
+  --shadow: rgb(0 0 0 / 22%);
+  --code-bg: #202647;
+  --code-line: #505064;
+  --code-ink: #ffffff;
+  --code-ink-soft: #cdcdd7;
+  --toast-bg: #000000;
+  --toast-ink: #ffffff;
   --display: "Newsreader Variable", Newsreader, Georgia, serif;
   --mono: "JetBrains Mono Variable", "SFMono-Regular", Consolas, monospace;
   --sidebar: 244px;
@@ -150,7 +162,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--panel);
-  box-shadow: 0 10px 30px oklch(0.18 0.012 250 / 0.06);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 27%, transparent);
 }
 
 .ask-composer-label {
@@ -1502,7 +1514,7 @@ button.citation-card:hover {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--panel);
-  box-shadow: 0 18px 54px oklch(0.12 0.01 110 / 0.2);
+  box-shadow: 0 18px 54px var(--shadow);
 }
 
 .connect-source-dialog > header {
@@ -1964,11 +1976,11 @@ select:focus-visible {
 .primary-button {
   border: 1px solid var(--primary-strong);
   background: var(--primary-strong);
-  color: oklch(0.985 0.005 272);
+  color: var(--primary-contrast);
 }
 
 .primary-button:hover {
-  background: oklch(0.46 0.2 272);
+  background: var(--primary-ink);
 }
 
 .primary-button:active,
@@ -2393,7 +2405,7 @@ kbd {
   width: 100%;
   height: 100%;
   border: 0;
-  background: oklch(0.12 0.006 110 / 0.42);
+  background: var(--overlay);
   backdrop-filter: blur(2px);
 }
 
@@ -2405,7 +2417,7 @@ kbd {
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--bg);
-  box-shadow: 0 8px 32px oklch(0.1 0.008 110 / 0.22);
+  box-shadow: 0 8px 32px var(--shadow);
 }
 
 /* Canonical source editing handoff */
@@ -2418,7 +2430,7 @@ kbd {
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--bg);
-  box-shadow: 0 8px 32px oklch(0.1 0.008 110 / 0.22);
+  box-shadow: 0 8px 32px var(--shadow);
 }
 
 .edit-source-dialog > header {
@@ -2546,7 +2558,7 @@ kbd {
 
 .search-dialog-input input::placeholder,
 .catalog-search input::placeholder {
-  color: oklch(0.5 0.012 110);
+  color: var(--muted);
   opacity: 1;
 }
 
@@ -2601,7 +2613,7 @@ kbd {
 .search-dialog:has(.search-dialog-input input:focus)
   .search-result:first-of-type
   .search-result-icon {
-  background: oklch(0.89 0.06 272);
+  background: var(--primary-soft);
   color: var(--primary-ink);
 }
 
@@ -2775,14 +2787,14 @@ kbd {
   background: var(--bg);
   color: var(--ink);
   font-weight: 620;
-  box-shadow: 0 1px 4px oklch(0.1 0.005 110 / 0.12);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 55%, transparent);
 }
 
 .code-panel {
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
-  background: oklch(0.13 0.009 110);
+  background: var(--code-bg);
 }
 
 .code-panel-title {
@@ -2791,8 +2803,8 @@ kbd {
   justify-content: space-between;
   min-height: 42px;
   padding: 0 12px 0 16px;
-  border-bottom: 1px solid oklch(0.29 0.012 110);
-  color: oklch(0.76 0.05 110);
+  border-bottom: 1px solid var(--code-line);
+  color: var(--code-ink-soft);
   font-family: var(--mono);
   font-size: 0.66rem;
 }
@@ -2804,11 +2816,11 @@ kbd {
 }
 
 .code-copy {
-  color: oklch(0.82 0.01 110);
+  color: var(--code-ink-soft);
 }
 
 .code-copy:hover {
-  background: oklch(0.22 0.012 110);
+  background: var(--code-line);
 }
 
 .code-panel pre {
@@ -2816,7 +2828,7 @@ kbd {
   margin: 0;
   padding: 22px;
   overflow: auto;
-  color: oklch(0.88 0.018 110);
+  color: var(--code-ink);
   font-family: var(--mono);
   font-size: 0.74rem;
   line-height: 1.62;
@@ -2866,7 +2878,7 @@ kbd {
   place-items: center;
   width: 48px;
   height: 48px;
-  border: 1px solid oklch(0.78 0.06 272);
+  border: 1px solid color-mix(in oklch, var(--primary-strong) 38%, var(--line));
   border-radius: var(--radius-md);
   background: var(--primary-soft);
   color: var(--primary-ink);
@@ -2944,7 +2956,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: oklch(0.43 0.12 136);
+  color: var(--success-ink);
   font-size: 0.69rem;
   font-weight: 620;
 }
@@ -3104,7 +3116,7 @@ kbd {
   padding: 14px 16px;
   border-radius: var(--radius-sm);
   background: var(--success-soft);
-  color: oklch(0.43 0.12 136);
+  color: var(--success-ink);
 }
 
 .source-truth-note > div {
@@ -3118,7 +3130,7 @@ kbd {
 }
 
 .source-truth-note span {
-  color: oklch(0.44 0.045 136);
+  color: var(--success-ink);
   font-size: 0.71rem;
   line-height: 1.45;
 }
@@ -3148,7 +3160,7 @@ kbd {
 }
 
 .source-state.review {
-  color: oklch(0.52 0.13 75);
+  color: var(--warning-ink);
 }
 
 /* Toast */
@@ -3164,8 +3176,8 @@ kbd {
   min-height: 42px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
-  background: oklch(0.2 0.012 110);
-  color: oklch(0.97 0.006 110);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
   font-size: 0.75rem;
   opacity: 0;
   pointer-events: none;
@@ -3209,7 +3221,7 @@ kbd {
     inset: 0;
     display: block;
     border: 0;
-    background: oklch(0.12 0.006 110 / 0.35);
+    background: var(--overlay);
     opacity: 0;
     pointer-events: none;
     transition: opacity 180ms var(--ease);
@@ -3340,7 +3352,7 @@ body {
 .primary-button {
   border-color: var(--ink);
   background: var(--ink);
-  color: oklch(0.98 0.012 84);
+  color: var(--primary-contrast);
 }
 
 .primary-button:hover {
@@ -3355,7 +3367,7 @@ body {
 
 .sidebar {
   border-color: var(--line);
-  background: oklch(0.95 0.027 84);
+  background: var(--surface);
 }
 
 .brand-row {
@@ -3532,9 +3544,9 @@ body {
   width: fit-content;
   margin: 0 0 clamp(24px, 5vw, 48px);
   padding: 7px 10px;
-  border: 1px solid oklch(0.25 0.025 120 / 0.2);
+  border: 1px solid color-mix(in oklch, var(--ink) 20%, transparent);
   border-radius: 999px;
-  background: oklch(0.97 0.02 84 / 0.74);
+  background: color-mix(in oklch, var(--panel) 74%, transparent);
   color: var(--ink);
   font-size: 0.65rem;
   letter-spacing: 0.035em;
@@ -3543,7 +3555,7 @@ body {
 
 .home-header h1 {
   max-width: 11ch;
-  color: oklch(0.18 0.026 126);
+  color: var(--ink);
   font-size: clamp(3.3rem, 6vw, 5.5rem);
   line-height: 0.88;
   text-wrap: balance;
@@ -3557,10 +3569,10 @@ body {
   max-width: 52ch;
   margin-top: 18px;
   padding: 10px 13px;
-  border: 1px solid oklch(0.25 0.025 120 / 0.12);
+  border: 1px solid color-mix(in oklch, var(--ink) 12%, transparent);
   border-radius: 13px;
-  background: oklch(0.97 0.02 84 / 0.7);
-  color: oklch(0.24 0.025 126);
+  background: color-mix(in oklch, var(--panel) 70%, transparent);
+  color: var(--ink-soft);
   font-size: clamp(0.94rem, 1.2vw, 1.04rem);
   line-height: 1.55;
   backdrop-filter: blur(8px);
@@ -3625,7 +3637,7 @@ body {
 .edit-source-dialog {
   border-radius: 24px;
   background: var(--panel);
-  box-shadow: 0 22px 70px oklch(0.18 0.02 110 / 0.22);
+  box-shadow: 0 22px 70px var(--shadow);
 }
 
 .search-dialog-input {
@@ -3644,8 +3656,8 @@ body {
 
 .code-panel {
   border-radius: 18px;
-  background: oklch(0.19 0.025 142);
-  color: oklch(0.92 0.025 92);
+  background: var(--code-bg);
+  color: var(--code-ink);
 }
 
 .toast {

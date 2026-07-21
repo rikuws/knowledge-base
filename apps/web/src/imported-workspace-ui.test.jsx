@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "./App.jsx";
+import { FINTRAFFIC_BRAND } from "./branding.js";
 import { DocumentPage } from "./components/DocumentPage.jsx";
 import { normalizeBootstrap } from "./contracts.js";
 import {
@@ -96,6 +97,8 @@ describe("retrieval workspace UI", () => {
     );
 
     expect(markup).toContain("Acme engineering");
+    expect(markup).toContain("<strong>FinTraffic</strong>");
+    expect(markup).toContain('src="/fintraffic-mark.svg"');
     expect(markup).toContain("Ask with evidence");
     expect(markup).toContain("Ask what your team knows.");
     expect(markup).toContain("Sources cited");
@@ -104,6 +107,24 @@ describe("retrieval workspace UI", () => {
     expect(markup).not.toContain("Explore knowledge");
     expect(markup).not.toContain("Payments API");
     expect(markup).not.toContain("Local evidence mode");
+  });
+
+  it("accepts a deployment brand without replacing the API workspace identity", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        brand={{
+          ...FINTRAFFIC_BRAND,
+          title: "Acme Search",
+          logoSrc: "/acme-mark.svg",
+          showWorkspaceName: true,
+        }}
+        initialBootstrap={retrievalBootstrap()}
+      />,
+    );
+
+    expect(markup).toContain("<strong>Acme Search</strong>");
+    expect(markup).toContain('src="/acme-mark.svg"');
+    expect(markup).toContain("<small>Acme engineering</small>");
   });
 
   it("keeps canonical Markdown, owner, and source evidence on document pages", () => {

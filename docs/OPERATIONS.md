@@ -168,6 +168,22 @@ the private service network.
 
 The web application falls back to a truthful empty, read-only state when Ktor is unreachable. It never substitutes sample documents or general model knowledge.
 
+### Web branding
+
+The web shell reads deployment branding from
+`apps/web/public/brand-config.js`. Vite copies this file into the built web root
+without bundling it, so a deployment can replace the file after `npm run build`
+without recompiling React. The checked-in configuration uses the Fintraffic
+title, official mark, and published brand, interaction, neutral, and semantic
+color scales.
+
+`title`, `documentTitle`, `logoSrc`, `faviconSrc`, and `showWorkspaceName`
+control the visible identity. The `colors` object maps company colors onto
+semantic UI roles such as `canvas`, `action`, `link`, `success`, `warning`, and
+`danger`; omitted or invalid entries retain the checked-in defaults. Keep logo
+and favicon assets local to the deployed web root when possible. Branding does
+not replace the API-owned workspace name or affect permission-bearing data.
+
 ## Repository source operations
 
 Registering a repository creates a stable source ID from its canonical path and queues an incremental synchronization. Configure the intended readers explicitly; project membership and the `knowledge-admin` role do not grant evidence `READ`:

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_ANSWER_DETAIL, normalizeAnswerDetail } from "./answer-detail.js";
 import { knowledgeApi } from "./api-client.js";
 import { normalizeBootstrap } from "./contracts.js";
+import { brandConfig } from "./branding.js";
 import {
   buildKnowledgeScopes,
   isActiveSyncStatus,
@@ -123,7 +124,7 @@ function isDemonstrablyOlderSyncRun(incomingRun, existingRunId, existingCreatedA
     && incomingTime < existingTime;
 }
 
-export function App({ client = knowledgeApi, initialBootstrap = null }) {
+export function App({ brand = brandConfig, client = knowledgeApi, initialBootstrap = null }) {
   const { navigate, route } = useHistoryRouter();
   const [loadState, setLoadState] = useState(() => initialLoadState(initialBootstrap));
   const [documents, setDocuments] = useState(
@@ -1534,11 +1535,11 @@ export function App({ client = knowledgeApi, initialBootstrap = null }) {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <Sidebar
         activeSection={activeSection(route)}
+        brand={brand}
         hasProjects={userProjects.length > 0}
         isOpen={sidebarOpen}
         onClose={closeSidebar}
         onNavigate={navigateSection}
-        productName={bootstrap.workspace.productName}
         runtimeMode={runtimeMode}
         sourcesNeedReview={sourcesNeedReview}
         workspaceName={bootstrap.workspace.name}
