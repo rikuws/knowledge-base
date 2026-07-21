@@ -248,8 +248,10 @@ class JvmCopilotCliProcessTransport(
             }
             val stdin = executor.submit<Unit> {
                 child.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    writer.write(invocation.standardInput)
-                    writer.newLine()
+                    if (invocation.standardInput.isNotEmpty()) {
+                        writer.write(invocation.standardInput)
+                        writer.newLine()
+                    }
                 }
             }
 
