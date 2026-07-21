@@ -1,0 +1,161 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Kotlin backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17
+        env:
+          POSTGRES_DB: knowledge_test
+          POSTGRES_USER: knowledge
+          POSTGRES_PASSWORD: knowledge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U knowledge -d knowledge_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      KNOWLEDGE_POSTGRES_INTEGRATION: "true"
+      KNOWLEDGE_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/knowledge_test
+      KNOWLEDGE_TEST_DATABASE_USER: knowledge
+      KNOWLEDGE_TEST_DATABASE_PASSWORD: knowledge
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test and build backend (including PostgreSQL + pgvector smoke test)
+        run: ./gradlew :backend:build
+
+  backend-macos-filesystem:
+    name: Kotlin repository security (macOS)
+    runs-on: macos-14
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test secure repository traversal on macOS
+        run: >-
+          ./gradlew :backend:test
+          --tests io.knowledgebase.connectors.repository.LocalRepositoryConnectorTest
+
+  web:
+    name: React web application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefix apps/web
+
+      - name: Run tests
+        run: npm --prefix apps/web test
+
+      - name: Build production bundle
+        run: npm --prefix apps/web run build
+
+      - name: Audit dependencies
+        run: npm --prefix apps/web audit --audit-level=high
+
+  indexer:
+    name: CocoIndex worker and Kotlin acceptance
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17
+        env:
+          POSTGRES_DB: knowledge_test
+          POSTGRES_USER: knowledge
+          POSTGRES_PASSWORD: knowledge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U knowledge -d knowledge_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      COCOINDEX_DISABLE_USAGE_TRACKING: "1"
+      KNOWLEDGE_COCOINDEX_ACCEPTANCE: "true"
+      KNOWLEDGE_INDEXER_DIRECTORY: ${{ github.workspace }}/indexer
+      KNOWLEDGE_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/knowledge_test
+      KNOWLEDGE_TEST_DATABASE_USER: knowledge
+      KNOWLEDGE_TEST_DATABASE_PASSWORD: knowledge
+      POSTGRES_URL: postgresql://knowledge:knowledge@localhost:5432/knowledge_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            indexer/pyproject.toml
+            indexer/requirements.lock
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install worker and test tools
+        run: python -m pip install -c indexer/requirements.lock -e './indexer[dev]'
+
+      - name: Lint
+        run: ruff check indexer
+
+      - name: Run tests
+        run: python -m pytest indexer/tests
+
+      - name: Run Kotlin to CocoIndex to PostgreSQL acceptance test
+        run: >-
+          ./gradlew :backend:test
+          --tests io.knowledgebase.storage.CocoIndexPostgresAcceptanceTest

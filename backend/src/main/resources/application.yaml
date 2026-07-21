@@ -1,0 +1,22 @@
+ktor:
+  application:
+    modules:
+      - io.knowledgebase.ApplicationKt.module
+  deployment:
+    host: ${KNOWLEDGE_BIND_HOST:127.0.0.1}
+    port: 8080
+
+knowledge:
+  storage: ${KNOWLEDGE_STORAGE:memory}
+  databaseUrl: ${DATABASE_URL:}
+  databaseUser: ${DATABASE_USER:knowledge}
+  databasePassword: ${DATABASE_PASSWORD:knowledge}
+  requirePrincipalHeader: ${KNOWLEDGE_REQUIRE_PRINCIPAL:false}
+  syncConcurrency: ${KNOWLEDGE_SYNC_CONCURRENCY:2}
+  syncRunTimeoutSeconds: ${KNOWLEDGE_SYNC_RUN_TIMEOUT_SECONDS:3600}
+  cocoIndexProcessTimeoutSeconds: ${KNOWLEDGE_COCOINDEX_PROCESS_TIMEOUT_SECONDS:2700}
+  allowedConnectorSecretReferences: ${KNOWLEDGE_ALLOWED_CONNECTOR_SECRET_REFERENCES:}
+  allowedConfluenceHosts: ${KNOWLEDGE_ALLOWED_CONFLUENCE_HOSTS:}
+  allowedJiraHosts: ${KNOWLEDGE_ALLOWED_JIRA_HOSTS:}
+  allowedSlackWorkspaceHosts: ${KNOWLEDGE_ALLOWED_SLACK_WORKSPACE_HOSTS:}
+  allowedSlackApiHosts: ${KNOWLEDGE_ALLOWED_SLACK_API_HOSTS:slack.com}

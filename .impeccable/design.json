@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-10T18:00:00+03:00",
+  "title": "Design System: Knowledge Workspace",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Paper Canvas",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.52 0 0)",
+          "oklch(0.66 0 0)",
+          "oklch(0.78 0 0)",
+          "oklch(0.9 0 0)",
+          "oklch(1 0 0)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Warm Surface",
+        "canonical": "oklch(0.975 0.006 110)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 110)",
+          "oklch(0.27 0.006 110)",
+          "oklch(0.39 0.006 110)",
+          "oklch(0.52 0.006 110)",
+          "oklch(0.65 0.006 110)",
+          "oklch(0.77 0.006 110)",
+          "oklch(0.88 0.006 110)",
+          "oklch(0.975 0.006 110)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Warm Graphite",
+        "canonical": "oklch(0.21 0.012 110)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 110)",
+          "oklch(0.21 0.012 110)",
+          "oklch(0.32 0.012 110)",
+          "oklch(0.44 0.012 110)",
+          "oklch(0.57 0.012 110)",
+          "oklch(0.69 0.012 110)",
+          "oklch(0.82 0.012 110)",
+          "oklch(0.95 0.012 110)"
+        ]
+      },
+      "railway-olive": {
+        "role": "primary",
+        "displayName": "Railway Olive",
+        "canonical": "oklch(0.58 0.12 110)",
+        "tonalRamp": [
+          "oklch(0.15 0.05 110)",
+          "oklch(0.27 0.08 110)",
+          "oklch(0.39 0.1 110)",
+          "oklch(0.52 0.12 110)",
+          "oklch(0.64 0.11 110)",
+          "oklch(0.76 0.09 110)",
+          "oklch(0.87 0.065 110)",
+          "oklch(0.95 0.035 110)"
+        ]
+      },
+      "knowledge-link": {
+        "role": "secondary",
+        "displayName": "Knowledge Link Blue",
+        "canonical": "oklch(0.48 0.17 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.07 255)",
+          "oklch(0.27 0.12 255)",
+          "oklch(0.39 0.16 255)",
+          "oklch(0.51 0.17 255)",
+          "oklch(0.63 0.14 255)",
+          "oklch(0.75 0.1 255)",
+          "oklch(0.87 0.06 255)",
+          "oklch(0.95 0.025 255)"
+        ]
+      },
+      "verified": {
+        "role": "tertiary",
+        "displayName": "Verified Green",
+        "canonical": "oklch(0.57 0.16 136)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 136)",
+          "oklch(0.27 0.1 136)",
+          "oklch(0.39 0.14 136)",
+          "oklch(0.51 0.16 136)",
+          "oklch(0.63 0.14 136)",
+          "oklch(0.75 0.1 136)",
+          "oklch(0.87 0.06 136)",
+          "oklch(0.95 0.025 136)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Document Display",
+        "purpose": "Primary document, project, source, and page headings."
+      },
+      "body": {
+        "displayName": "Knowledge Body",
+        "purpose": "Human-readable synthesis and explanations."
+      },
+      "code": {
+        "displayName": "Agent Code",
+        "purpose": "Stable IDs, source paths, Markdown, and JSON."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-ambient",
+        "value": "0 8px 32px oklch(0.1 0.008 110 / 0.22)",
+        "purpose": "Search palette and modal surfaces only."
+      },
+      {
+        "name": "drawer-edge",
+        "value": "-8px 0 28px oklch(0.1 0.008 110 / 0.18)",
+        "purpose": "Mobile navigation drawer only."
+      },
+      {
+        "name": "selected-segment",
+        "value": "0 1px 4px oklch(0.1 0.005 110 / 0.12)",
+        "purpose": "Active representation toggle only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-responsive",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Compact hover, focus, drawer, and overlay feedback."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail-collapse",
+        "value": "1120px"
+      },
+      {
+        "name": "mobile-navigation",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single next action in a local workflow.",
+      "html": "<button class=\"ds-btn-primary\">Review changes</button>",
+      "css": ".ds-btn-primary { min-height: 38px; padding: 0 15px; border: 1px solid var(--primary-strong); border-radius: 6px; background: var(--primary-strong); color: white; font: 650 .875rem/1 'Inter Variable', sans-serif; transition: background-color 160ms cubic-bezier(.16,1,.3,1), transform 160ms cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: oklch(.52 .125 110); } .ds-btn-primary:focus-visible { outline: 3px solid oklch(.75 .09 110 / .34); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A compact supporting action with visible containment.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { min-height: 38px; padding: 0 15px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--ink); font: 650 .875rem/1 'Inter Variable', sans-serif; transition: background-color 160ms cubic-bezier(.16,1,.3,1), border-color 160ms cubic-bezier(.16,1,.3,1); } .ds-btn-secondary:hover { background: var(--surface); border-color: var(--ink-soft); } .ds-btn-secondary:focus-visible { outline: 3px solid oklch(.75 .09 110 / .34); outline-offset: 2px; }"
+    },
+    {
+      "name": "Workspace Search",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Global search across documents, code, evidence, and source labels.",
+      "html": "<label class=\"ds-search-wrap\"><span class=\"ds-search-label\">Search workspace</span><input class=\"ds-search\" placeholder=\"Search documents, code, and connected evidence…\"></label>",
+      "css": ".ds-search-wrap { display: grid; gap: 6px; color: var(--ink-soft); font: 650 .72rem/1.35 'Inter Variable', sans-serif; } .ds-search { height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: var(--surface); color: var(--ink); font: 400 .88rem/1.4 'Inter Variable', sans-serif; } .ds-search:hover { border-color: var(--line-strong); } .ds-search:focus-visible { outline: 3px solid oklch(.75 .09 110 / .34); outline-offset: 2px; }"
+    },
+    {
+      "name": "Active Navigation Item",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "A stable left-navigation row with quiet active emphasis.",
+      "html": "<button class=\"ds-nav-active\">Browse</button>",
+      "css": ".ds-nav-active { display: flex; align-items: center; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--primary-soft); color: var(--primary-ink); font: 650 .93rem/1.3 'Inter Variable', sans-serif; text-align: left; } .ds-nav-active:hover { background: oklch(.92 .055 110); } .ds-nav-active:focus-visible { outline: 3px solid oklch(.75 .09 110 / .34); outline-offset: 2px; }"
+    },
+    {
+      "name": "Authority Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "A compact non-color-only source or authority marker.",
+      "html": "<span class=\"ds-chip\">Authoritative</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 7px; border: 1px solid oklch(.82 .045 110); border-radius: 999px; background: var(--primary-soft); color: var(--primary-ink); font: 650 .68rem/1.35 'Inter Variable', sans-serif; }"
+    },
+    {
+      "name": "Knowledge Context Panel",
+      "kind": "card",
+      "description": "A flat bordered surface for provenance, freshness, permissions, and connected sources.",
+      "html": "<section class=\"ds-context\"><strong>Authoritative source</strong><p>Repository docs/overview.md · current</p></section>",
+      "css": ".ds-context { padding: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: 400 .78rem/1.55 'Inter Variable', sans-serif; } .ds-context strong { display: block; margin-bottom: 6px; font-weight: 690; } .ds-context p { margin: 0; color: var(--ink-soft); } .ds-context:hover { border-color: var(--line-strong); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Operational Map Room",
+    "overview": "Knowledge should feel like entering a carefully maintained map room: quiet enough to think, dense enough to answer real questions, and visibly connected to the sources that support each conclusion. The interface is professional, sleek, modern, calm, precise, trustworthy, and quietly technical. Human-readable pages and agent-readable structures are two renderings of one knowledge model. Whitespace separates ideas while hairline rules explain structure. A fixed navigation spine, a broad reading canvas, and a narrow context rail create a stable three-column rhythm on desktop; mobile collapses that structure into one deliberate reading flow.",
+    "keyCharacteristics": [
+      "Repository-minded but approachable to non-technical readers.",
+      "Flat, precise surfaces separated by whitespace and one-pixel rules.",
+      "One restrained railway-olive accent used for orientation and action.",
+      "Human Page and Agent views share the same facts and stable identity.",
+      "Ownership, provenance, freshness, and permissions remain visible at the point of use."
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "Railway olive is the only product accent and occupies less than ten percent of a normal screen; its rarity makes actions and orientation obvious.",
+        "section": "colors"
+      },
+      {
+        "name": "The Meaning Before Color Rule",
+        "body": "Status color never stands alone. Pair it with a label, icon, or explicit state description.",
+        "section": "colors"
+      },
+      {
+        "name": "The Same Knowledge Rule",
+        "body": "Switching between Human Page and Agent view changes representation, not hierarchy, identity, or facts.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Boundary Rule",
+        "body": "Mono type is reserved for material a developer or agent may copy verbatim; prose and navigation always use Inter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-by-Default Rule",
+        "body": "Surfaces at rest have no shadow. If a normal content card needs a shadow to separate it, the spacing or border hierarchy is wrong.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the desktop structure stable at a 244px navigation spine, flexible reading canvas, and 310px context rail.",
+      "Do use one-pixel dividers, 6–14px radii, and whitespace before adding new visual containers.",
+      "Do show owner, authority, source, freshness, and permission near the knowledge or action they qualify.",
+      "Do use Inter for human reading and JetBrains Mono only for copyable machine-readable content.",
+      "Do keep every core control keyboard-operable with a visible focus outline and honor reduced motion."
+    ],
+    "donts": [
+      "Don't build a generic enterprise portal crowded with equal-weight cards, charts, and status widgets.",
+      "Don't build a developer-only Markdown browser that exposes file structure without explaining organizational meaning.",
+      "Don't create a disconnected document repository where search results have no ownership, provenance, freshness, or relationships.",
+      "Don't imitate a flashy AI SaaS interface built from gradients, glass panels, novelty motion, and decorative automation metaphors.",
+      "Don't use gradients, glassmorphism, ornamental glow, emoji, text-symbol icons, handcrafted SVGs, or CSS drawings as visible product assets.",
+      "Don't let a generated summary visually outrank its authoritative repository source or hide an external write behind a generic Run button."
+    ]
+  }
+}

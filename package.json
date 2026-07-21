@@ -1,0 +1,27 @@
+{
+  "name": "knowledge-base",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Permission-aware organizational knowledge retrieval with cited answers.",
+  "license": "MIT",
+  "engines": {
+    "node": "^20.0.0 || ^22.0.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "./gradlew :backend:build && npm --prefix apps/web run build",
+    "test": "node --test scripts/dev-stack.test.mjs && ./gradlew :backend:test && npm --prefix apps/web test",
+    "dev": "node scripts/dev-stack.mjs",
+    "dev-stack:test": "node --test scripts/dev-stack.test.mjs",
+    "backend:dev": "./gradlew :backend:run",
+    "backend:test": "./gradlew :backend:test",
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build",
+    "web:test": "npm --prefix apps/web test",
+    "web:setup": "npm --prefix apps/web ci --cache apps/web/.npm-cache",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "indexer:setup": "python3 -m venv .venv-indexer && .venv-indexer/bin/pip install -e './indexer[dev]'",
+    "indexer:test": ".venv-indexer/bin/python -m pytest indexer/tests",
+    "indexer:serve": ".venv-indexer/bin/knowledge-code-indexer serve"
+  }
+}
